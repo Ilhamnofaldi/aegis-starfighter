@@ -99,6 +99,11 @@ export class GameEngine {
     this.creditsEarned = 0;
     this.damageTaken = 0;
 
+    // Game juice timers
+    this.bossSlowMoTimer = 0;
+    this.grazeTextTimer = 0;
+    this.dmgTextTimer = 0;
+
     // Sector wave controller
     this.currentSector = getSectorById(1);
     this.waveIndex = 0;
@@ -271,6 +276,9 @@ export class GameEngine {
     this.kills = 0;
     this.creditsEarned = 0;
     this.damageTaken = 0;
+    this.bossSlowMoTimer = 0;
+    this.grazeTextTimer = 0;
+    this.dmgTextTimer = 0;
 
     this.waveIndex = 0;
     this.waveTimer = this.currentSector.waves[0]?.delay || 1.2;
@@ -414,13 +422,24 @@ export class GameEngine {
 
   _loop(now) {
     requestAnimationFrame(this._loop);
-    const dt = Math.min(0.05, (now - this.lastFrameTime) / 1000);
+    const rawDt = Math.min(0.05, (now - this.lastFrameTime) / 1000);
     this.lastFrameTime = now;
 
     if (this.mode === 'paused') {
       this.renderer.render(this.scene, this.camera);
       return;
     }
+
+    // Real-time juice cooldowns + dramatic Boss Kill Slow-Motion!
+    if (this.grazeTextTimer > 0) this.grazeTextTimer = Math.max(0, this.grazeTextTimer - rawDt);
+    if (this.dmgTextTimer > 0) this.dmgTextTimer = Math.max(0, this.dmgTextTimer - rawDt);
+
+    let timeScale = 1.0;
+    if (this.bossSlowMoTimer > 0) {
+      this.bossSlowMoTimer = Math.max(0, this.bossSlowMoTimer - rawDt);
+      timeScale = this.bossSlowMoTimer > 0.12 ? 0.2 : 0.45;
+    }
+    const dt = rawDt * timeScale;
 
     this.elapsed += dt;
 
@@ -612,7 +631,7 @@ export class GameEngine {
     }
 
     for (const hit of ultHits) {
-      this._applyDamageToEnemy(hit.enemy, hit.damage);
+      this._applyDamageToEnemy(hit.enemy, hit.damage, hit.kind || 'ult');
     }
 
     // 4. Wave & Boss Spawning
@@ -695,9 +714,27 @@ export class GameEngine {
     }
   }
 
-  _applyDamageToEnemy(enemy, damage) {
+  _applyDamageToEnemy(enemy, damage, hitKind = 'bolt', impactWorldPos = null) {
     if (enemy.dead) return;
-    const killed = this.enemies.damageEnemy(enemy, damage, (boss) => {
+
+    // Critical Hit calculation (higher chance on Railguns, Tesla & Viper/Sovereign!)
+    const baseCrit = this.shipDef.id === 'viper' ? 0.22 : this.shipDef.id === 'sovereign' ? 0.2 : 0.16;
+    const kindBonus = hitKind === 'rail' ? 0.28 : hitKind === 'tesla' || hitKind === 'cluster_bomb' ? 0.22 : 0;
+    const isCrit = hitKind !== 'ult' && hitKind !== 'collision' && Math.random() < baseCrit + kindBonus;
+    const finalDamage = isCrit ? Math.round(damage * 1.75) : Math.round(damage);
+
+    // Floating Damage Numbers for Crits, Railguns, Missiles, Bombs, Tesla, or Boss hits
+    if (hitKind !== 'collision' && finalDamage > 0) {
+      const showSpecial = isCrit || hitKind === 'rail' || hitKind === 'missile' || hitKind === 'cluster_bomb' || hitKind === 'tesla';
+      if (showSpecial || (enemy.isBoss && this.dmgTextTimer <= 0)) {
+        if (!showSpecial) this.dmgTextTimer = 0.11;
+        if (isCrit) this.sound.playCrit();
+        const pos3D = impactWorldPos || enemy.mesh.position;
+        this.callbacks.onDamageNumber?.(finalDamage, isCrit, this._projectWorldToScreenPercent(pos3D));
+      }
+    }
+
+    const killed = this.enemies.damageEnemy(enemy, finalDamage, (boss) => {
       this.callbacks.onBanner?.(
         `${boss.bossDef.name} ENRAGED!`,
         'PHASE 2 — MAXIMUM FIREPOWER DETECTED',
@@ -734,7 +771,9 @@ export class GameEngine {
             this.enemies.damageEnemy(minion, 99999);
           }
         }
-        this.victoryDelayTimer = 2.2;
+        // Trigger dramatic 0.5s cinematic Boss Kill Slow-Motion!
+        this.bossSlowMoTimer = 0.52;
+        this.victoryDelayTimer = 1.65;
         this.callbacks.onBanner?.('SECTOR BOSS DESTROYED!', `+${this.currentSector.rewardCredits} CREDITS`, 'upgrade');
       } else {
         const dropChance = this.weapons.currentTier.level < 5 ? 0.48 : 0.34;
@@ -745,15 +784,19 @@ export class GameEngine {
     }
   }
 
-  _getPlayerScreenPercent() {
-    const worldPt = this.playerPos.clone().add(new THREE.Vector3(0, 0.9, -1.6));
+  _projectWorldToScreenPercent(worldVec, yOffset = 0.9, zOffset = -0.8) {
+    const worldPt = worldVec.clone().add(new THREE.Vector3(0, yOffset, zOffset));
     worldPt.project(this.camera);
     const xPct = (worldPt.x * 0.5 + 0.5) * 100;
     const yPct = (-worldPt.y * 0.5 + 0.5) * 100;
     return {
-      xPct: THREE.MathUtils.clamp(xPct, 14, 86),
-      yPct: THREE.MathUtils.clamp(yPct, 20, 78)
+      xPct: THREE.MathUtils.clamp(xPct, 10, 90),
+      yPct: THREE.MathUtils.clamp(yPct, 14, 82)
     };
+  }
+
+  _getPlayerScreenPercent() {
+    return this._projectWorldToScreenPercent(this.playerPos, 0.9, -1.6);
   }
 
   _onWeaponTierUp(tier) {
@@ -794,7 +837,7 @@ export class GameEngine {
 
           this.vfx.spawnHitSparks(impactPos, sparkCol);
           this.sound.playHit(this.combo);
-          this._applyDamageToEnemy(e, b.damage);
+          this._applyDamageToEnemy(e, b.damage, b.kind, impactPos);
 
           // AoE splash blast for Homing Missiles & Nova Cluster Bombs!
           if (b.splashRadius > 0) {
@@ -810,7 +853,7 @@ export class GameEngine {
               const odx = other.mesh.position.x - impactPos.x;
               const odz = other.mesh.position.z - impactPos.z;
               if (odx * odx + odz * odz <= sr2) {
-                this._applyDamageToEnemy(other, b.damage * 0.65);
+                this._applyDamageToEnemy(other, b.damage * 0.65, b.kind);
               }
             }
           }
@@ -827,16 +870,41 @@ export class GameEngine {
       }
     }
 
-    // 2. Enemy Bullets vs Player
+    // 2. Enemy Bullets vs Player (+ Near-Miss GRAZE Mechanic!)
     const playerHitRadius = 0.95;
+    const grazeOuterRadius = 2.65;
     for (let i = this.enemies.enemyBullets.length - 1; i >= 0; i--) {
       const eb = this.enemies.enemyBullets[i];
       const dx = eb.mesh.position.x - this.playerPos.x;
       const dz = eb.mesh.position.z - this.playerPos.z;
+      const distSq = dx * dx + dz * dz;
       const hitDist = eb.radius + playerHitRadius;
-      if (dx * dx + dz * dz <= hitDist * hitDist) {
+
+      if (distSq <= hitDist * hitDist) {
         this.enemies.removeBulletAt(i);
         this._damagePlayer(eb.damage);
+      } else if (
+        !eb.grazed &&
+        !this.weapons.ultActive &&
+        this.invulnTimer <= 0 &&
+        this.victoryDelayTimer <= 0
+      ) {
+        const grazeDist = eb.radius + grazeOuterRadius;
+        if (distSq <= grazeDist * grazeDist) {
+          eb.grazed = true;
+          this.ultCharge = Math.min(100, this.ultCharge + 4 * this.ultChargeMult);
+          this.score += 50;
+          if (this.combo > 0) this.comboTimer = Math.min(4.0, this.comboTimer + 0.6);
+          if (this.playerShieldDome) {
+            this.playerShieldDome.material.opacity = Math.max(this.playerShieldDome.material.opacity, 0.36);
+          }
+          this.vfx.spawnHitSparks(eb.mesh.position, 0x45f8ff);
+          this.sound.playGraze();
+          if (this.grazeTextTimer <= 0) {
+            this.grazeTextTimer = 0.32;
+            this.callbacks.onFloatText?.('GRAZE! +4% ULT', 'graze', this._getPlayerScreenPercent());
+          }
+        }
       }
     }
 
@@ -850,7 +918,7 @@ export class GameEngine {
       if (dx * dx + dz * dz <= hitDist * hitDist) {
         this._damagePlayer(e.isBoss ? 28 : 22);
         if (!e.isBoss) {
-          this._applyDamageToEnemy(e, 999);
+          this._applyDamageToEnemy(e, 999, 'collision');
         }
       }
     }
@@ -945,7 +1013,7 @@ export class GameEngine {
       else this.callbacks.onFloatText?.('SEEKER MISSILE SALVO!', 'orange', pos);
     } else if (type === 'tesla_coil') {
       const hits = this.weapons.triggerTeslaStorm(this.playerPos, this.enemies.enemies, this.permanentDamageMult);
-      for (const h of hits) this._applyDamageToEnemy(h.enemy, h.damage);
+      for (const h of hits) this._applyDamageToEnemy(h.enemy, h.damage, 'tesla');
       const upgraded = this.weapons.addXp(32);
       if (upgraded) this._onWeaponTierUp(upgraded);
       else this.callbacks.onFloatText?.('TESLA EMP ARC!', 'purple', pos);

@@ -422,7 +422,7 @@ export class WeaponSystem {
       visited.add(current.id);
       this.vfx.spawnLightningArc(fromPos, current.mesh.position, 0xc76bff);
       this.vfx.spawnHitSparks(current.mesh.position, 0xd99bff);
-      hits.push({ enemy: current, damage: damage * (step === 0 ? 1.0 : 0.8) });
+      hits.push({ enemy: current, damage: damage * (step === 0 ? 1.0 : 0.8), kind: 'tesla' });
 
       fromPos = current.mesh.position.clone();
       // Find closest unvisited enemy within 18 units for chain jump!
@@ -656,7 +656,7 @@ export class WeaponSystem {
           const beamHalfWidth =
             this.ultType === 'ion_tempest' ? 8.5 : this.ultType === 'crimson_storm' ? 6.2 : 4.4;
           if (e.mesh.position.z < playerPos.z && Math.abs(e.mesh.position.x - playerPos.x) < beamHalfWidth + e.radius) {
-            instantDamageEvents.push({ enemy: e, damage: baseDmg * 1.75 });
+            instantDamageEvents.push({ enemy: e, damage: baseDmg * 1.75, kind: 'ult' });
           }
         }
       }

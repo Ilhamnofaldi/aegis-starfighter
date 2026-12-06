@@ -161,6 +161,9 @@ const engine = new GameEngine(canvas, sound, {
   onFloatText(text, tone, pos) {
     ui.showFloatText(text, tone, pos);
   },
+  onDamageNumber(amount, isCrit, pos) {
+    ui.showDamageNumber(amount, isCrit, pos);
+  },
   onPauseChange(paused) {
     ui.setPauseVisible(paused);
   },

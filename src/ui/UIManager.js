@@ -429,23 +429,41 @@ export class UIManager {
   showFloatText(text, tone = 'cyan', pos = { xPct: 50, yPct: 68 }) {
     const layer = document.getElementById('hud-float-layer');
     if (!layer) return;
-    // Cap active floating labels so fast multi-pickups stay crisp
-    while (layer.children.length >= 6) {
+    while (layer.children.length >= 16) {
       layer.firstChild.remove();
     }
     const el = document.createElement('div');
     el.className = `float-tag ${tone}`;
     el.textContent = text;
-    // Slight stagger offset if multiple triggers happen back-to-back
     const jitterX = (Math.random() - 0.5) * 6;
-    const jitterY = -(layer.children.length % 3) * 3.2;
-    el.style.left = `${Math.max(12, Math.min(88, pos.xPct + jitterX))}%`;
-    el.style.top = `${Math.max(18, Math.min(82, pos.yPct + jitterY))}%`;
+    const jitterY = -(layer.children.length % 3) * 3.0;
+    el.style.left = `${Math.max(10, Math.min(90, pos.xPct + jitterX))}%`;
+    el.style.top = `${Math.max(14, Math.min(82, pos.yPct + jitterY))}%`;
     layer.appendChild(el);
 
     setTimeout(() => {
       el.remove();
     }, 960);
+  }
+
+  showDamageNumber(amount, isCrit = false, pos = { xPct: 50, yPct: 40 }) {
+    const layer = document.getElementById('hud-float-layer');
+    if (!layer) return;
+    while (layer.children.length >= 18) {
+      layer.firstChild.remove();
+    }
+    const el = document.createElement('div');
+    el.className = `dmg-num ${isCrit ? 'crit' : ''}`;
+    el.textContent = isCrit ? `${amount}!` : `${amount}`;
+    const jitterX = (Math.random() - 0.5) * 5.5;
+    const jitterY = (Math.random() - 0.5) * 3.5;
+    el.style.left = `${Math.max(8, Math.min(92, pos.xPct + jitterX))}%`;
+    el.style.top = `${Math.max(12, Math.min(82, pos.yPct + jitterY))}%`;
+    layer.appendChild(el);
+
+    setTimeout(() => {
+      el.remove();
+    }, isCrit ? 680 : 540);
   }
 
   clearFloats() {

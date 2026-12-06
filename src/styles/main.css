@@ -1170,6 +1170,44 @@ body {
 .float-tag.green { color: #6bffb8; text-shadow: 0 2px 6px #000, 0 0 14px #22f295; }
 .float-tag.gold { color: #ffe066; text-shadow: 0 2px 6px #000, 0 0 14px #ffc43d; }
 .float-tag.pink { color: #ff8ef2; text-shadow: 0 2px 6px #000, 0 0 14px #ff42c8; }
+.float-tag.graze {
+  font-size: 0.78rem;
+  color: #b5fbff;
+  text-shadow: 0 2px 6px #000, 0 0 14px #00f6ff;
+}
+
+/* Bouncy Arcade Damage Numbers & Critical Hits */
+.dmg-num {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: #fff6c9;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.95), 0 0 8px rgba(255, 200, 70, 0.65);
+  pointer-events: none;
+  animation: dmgPop 0.54s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.dmg-num.crit {
+  font-size: 1.12rem;
+  color: #ffd83b;
+  text-shadow: 0 2px 6px #000, 0 0 14px #ff4d2e, 0 0 22px #ffc82b;
+  animation: critPop 0.68s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes dmgPop {
+  0% { opacity: 0; transform: translate(-50%, -30%) scale(0.7); }
+  25% { opacity: 1; transform: translate(-50%, -95%) scale(1.08); }
+  100% { opacity: 0; transform: translate(-50%, -175%) scale(0.9); }
+}
+
+@keyframes critPop {
+  0% { opacity: 0; transform: translate(-50%, -20%) scale(0.65); }
+  22% { opacity: 1; transform: translate(-50%, -115%) scale(1.28); }
+  55% { opacity: 1; transform: translate(-50%, -150%) scale(1.04); }
+  100% { opacity: 0; transform: translate(-50%, -220%) scale(0.92); }
+}
 
 @keyframes floatUpFade {
   0% {
@@ -1896,6 +1934,14 @@ body {
 
   .float-tag.upgrade {
     font-size: 0.88rem;
+  }
+
+  .dmg-num {
+    font-size: 0.7rem;
+  }
+
+  .dmg-num.crit {
+    font-size: 0.96rem;
   }
 
   /* Modals fit cleanly with scroll on small phones */
