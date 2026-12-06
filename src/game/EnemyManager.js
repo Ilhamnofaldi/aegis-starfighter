@@ -404,7 +404,10 @@ export class EnemyManager {
 
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
-      e.age += dt;
+      const slowDt = Math.min(dt, e.phantomSlow || 0);
+      if (slowDt > 0) e.phantomSlow = Math.max(0, e.phantomSlow - dt);
+      const moveDt = dt - slowDt * 0.45;
+      e.age += moveDt;
 
       // Smoothly restore exact original emissive state after brief hit-flash
       if (e.hitFlash > 0) {
@@ -418,12 +421,12 @@ export class EnemyManager {
       }
 
       if (e.isBoss) {
-        this._updateBoss(e, dt, playerPos, bulletSpeedScale, damageScale, sectorDifficulty);
+        this._updateBoss(e, dt, playerPos, bulletSpeedScale, damageScale, sectorDifficulty, moveDt);
         continue;
       }
 
       if (e.type === 'weaver') {
-        e.mesh.position.z += e.speed * dt;
+        e.mesh.position.z += e.speed * moveDt;
         e.mesh.position.x = THREE.MathUtils.clamp(
           e.homeX + Math.sin(e.age * 3.1) * 6.5,
           -19,
@@ -434,23 +437,23 @@ export class EnemyManager {
         const dx = playerPos.x - e.mesh.position.x;
         const dz = playerPos.z - e.mesh.position.z;
         const len = Math.hypot(dx, dz) || 1;
-        e.mesh.position.x += (dx / len) * e.speed * 0.62 * dt;
-        e.mesh.position.z += Math.max(e.speed * 0.72, (dz / len) * e.speed) * dt;
+        e.mesh.position.x += (dx / len) * e.speed * 0.62 * moveDt;
+        e.mesh.position.z += Math.max(e.speed * 0.72, (dz / len) * e.speed) * moveDt;
         e.mesh.rotation.y = Math.atan2(dx, Math.max(1, dz));
-        e.mesh.rotation.z += dt * 4.2;
+        e.mesh.rotation.z += moveDt * 4.2;
       } else if (e.type === 'sniper' || e.type === 'bomber' || e.type === 'gunship') {
         if (e.mesh.position.z < e.stopZ) {
-          e.mesh.position.z += e.speed * 1.45 * dt;
+          e.mesh.position.z += e.speed * 1.45 * moveDt;
         } else {
           e.mesh.position.x = THREE.MathUtils.clamp(
             e.homeX + Math.sin(e.age * 1.35) * 4.5,
             -18,
             18
           );
-          if (e.age > 16) e.mesh.position.z += e.speed * 0.6 * dt;
+          if (e.age > 16) e.mesh.position.z += e.speed * 0.6 * moveDt;
         }
       } else if (e.type === 'shielder') {
-        e.mesh.position.z += e.speed * dt;
+        e.mesh.position.z += e.speed * moveDt;
         e.mesh.position.x = THREE.MathUtils.clamp(
           e.homeX + Math.sin(e.age * 1.6) * 3.5,
           -18,
@@ -460,7 +463,7 @@ export class EnemyManager {
           e.mesh.userData.shieldBubble.rotation.y += dt * 1.8;
         }
       } else {
-        e.mesh.position.z += e.speed * dt;
+        e.mesh.position.z += e.speed * moveDt;
         e.mesh.position.x = THREE.MathUtils.clamp(
           e.homeX + Math.sin(e.age * 2.0) * (e.type === 'elite' ? 5.2 : 2.4),
           -19,
@@ -557,7 +560,7 @@ export class EnemyManager {
     }
   }
 
-  _updateBoss(boss, dt, playerPos, bulletSpeedScale, damageScale, difficulty) {
+  _updateBoss(boss, dt, playerPos, bulletSpeedScale, damageScale, difficulty, moveDt) {
     const enraged = boss.hp < boss.maxHp * 0.5;
     const rotMult = enraged ? 2.2 : 1.0;
 
@@ -613,7 +616,7 @@ export class EnemyManager {
     }
 
     if (boss.mesh.position.z < boss.targetZ) {
-      boss.mesh.position.z += 12 * dt;
+      boss.mesh.position.z += 12 * moveDt;
       return;
     }
 

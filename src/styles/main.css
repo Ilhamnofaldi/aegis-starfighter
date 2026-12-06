@@ -1337,12 +1337,12 @@ body {
   border-bottom-color: rgba(255, 196, 61, 0.68);
 }
 
-.hud-banner.prism {
+.hud-banner.phantom {
   border-color: #aeb7ff;
   background: linear-gradient(105deg, transparent, #1a305ad9 28%, #302b56d9 72%, transparent);
 }
 
-.hud-banner.prism .banner-sub { color: #cfdaff; }
+.hud-banner.phantom .banner-sub { color: #cfdaff; }
 
 .banner-title {
   font-family: var(--font-display);

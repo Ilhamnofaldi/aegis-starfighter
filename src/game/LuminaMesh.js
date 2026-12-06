@@ -87,7 +87,7 @@ export function buildLuminaMesh() {
   ship.name = 'LUMINA VEIL GT';
   ship.scale.setScalar(0.85);
 
-  const lacquer = new THREE.MeshPhysicalMaterial({ vertexColors: true, metalness: 0.60, roughness: 0.24, clearcoat: 0.88, clearcoatRoughness: 0.17 });
+  const lacquer = new THREE.MeshPhysicalMaterial({ vertexColors: true, metalness: 0.60, roughness: 0.24, clearcoat: 0.88, clearcoatRoughness: 0.17, emissive: 0x634dff, emissiveIntensity: 0 });
   // Bright reflection bands define the polished facets without a sector-wide environment map.
   lacquer.onBeforeCompile = shader => {
     shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
@@ -103,16 +103,16 @@ export function buildLuminaMesh() {
   const satin = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.08, roughness: 0.62 });
   const lamps = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
   const pearl = 0xdfe7ff, frost = 0xa2b4db, graphite = 0x202a44, carbon = 0x090e1e;
-  const blue = 0x2375ff, ice = 0x9cefff, skin = 0xffc8ae, hair = 0x211926;
+  const blue = 0x2375ff, ice = 0x9cefff;
   const batches = new Map();
-  function plate(mat, color, geo) {
-    if (!batches.has(mat)) batches.set(mat, []);
-    batches.get(mat).push(tint(geo, color));
+  function plate(mat, color, geo, target = batches) {
+    if (!target.has(mat)) target.set(mat, []);
+    target.get(mat).push(tint(geo, color));
   }
-  function component(name, geo, mat) {
+  function component(name, geo, mat, parent = ship) {
     const mesh = new THREE.Mesh(geo, mat);
     mesh.name = name;
-    ship.add(mesh);
+    parent.add(mesh);
     return mesh;
   }
 
@@ -344,7 +344,7 @@ export function buildLuminaMesh() {
     g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(vec(0,1,0),v.normalize()));
     plate(mat,color,g.translate((a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2));
   };
-  const figure = rows => loft(rows.map(([y,w,z,front,back]) => [y,0,w,-z,front,back]), 18).rotateX(-Math.PI/2);
+  const figure = (rows, sides = 18) => loft(rows.map(([y,w,z,front,back]) => [y,0,w,-z,front,back]), sides).rotateX(-Math.PI/2);
   plate(satin,graphite,loft([[-1.39,0,.19,.306,.04,.045],[-1.13,0,.39,.335,.11,.06],
     [-.85,0,.47,.365,.18,.074],[-.60,0,.45,.39,.16,.085],[-.49,0,.34,.406,.075,.075]], 14));
   for (const s of [-1,1]) {
@@ -353,37 +353,79 @@ export function buildLuminaMesh() {
   ball(satin,0x27364b,0,.39,.32,.43,.12,.67);
   plate(satin,0x263145,ellipsoid(0,0,0,.36,.53,.15).rotateX(.32).translate(0,.76,.93));
   ball(satin,carbon,0,1.12,1.07,.23,.20,.11);
-  plate(alloy,0xe1e3e5,figure([[.38,.19,.42,.16,.14],[.50,.18,.48,.15,.13],[.66,.218,.56,.17,.14],
-    [.81,.27,.62,.178,.15],[.89,.284,.65,.13,.11],[.94,.16,.67,.09,.10]]));
-  ball(satin,carbon,0,.933,.66,.151,.055,.115);
-  ball(satin,skin,0,.979,.66,.097,.12,.085);
-  plate(satin,skin,figure([[.987,.046,.650,.080,.045],[1.025,.105,.66,.130,.082],[1.11,.159,.671,.151,.118],
-    [1.20,.173,.683,.150,.14],[1.29,.163,.69,.137,.14],[1.36,.117,.70,.095,.11],[1.39,.04,.71,.041,.045]]));
-  plate(satin,skin,figure([[1.09,.012,.512,.016,.035],[1.103,.032,.510,.028,.038],
-    [1.119,.022,.514,.034,.035],[1.18,.013,.533,.015,.025]]));
-  ball(satin,0xc28382,0,1.057,.521,.039,.011,.012);
-  plate(satin,0xb57675,piping([[-.044,1.065,.53],[-.015,1.068,.513],[0,1.065,.511],[.015,1.068,.513],[.044,1.065,.53]], .005));
 
-  const cap = new THREE.SphereGeometry(1, 20, 12, 0, TAU, 0, Math.PI/2);
-  const cp = cap.attributes.position;
-  for (let i = 0; i < cp.count; i++) {
-    const ax = cp.getX(i), ay = cp.getY(i), az = cp.getZ(i);
-    const u = Math.acos(THREE.MathUtils.clamp(ay,-1,1));
-    const phi = Math.atan2(az,ax);
-    const a = u*(1.05+.50*Math.sin(phi)+.055*Math.cos(phi*2));
-    cp.setXYZ(i,.181*Math.cos(phi)*Math.sin(a),1.193+.227*Math.cos(a),.693+.165*Math.sin(phi)*Math.sin(a));
+  const pilot = new THREE.Group();
+  pilot.name = 'Lyra / upper torso and helmet';
+  pilot.position.set(0,.49,.49);
+  ship.add(pilot);
+  const pilotBatches = new Map();
+  const rig = (mat, color, geo) => plate(mat, color, geo, pilotBatches);
+  rig(alloy,0xe1e3e5,figure([[.38,.19,.42,.16,.14],[.50,.18,.48,.15,.13],[.66,.218,.56,.17,.14],
+    [.81,.27,.62,.178,.15],[.89,.284,.65,.13,.11],[.94,.16,.67,.09,.10]]));
+  rig(alloy,carbon,figure([[.91,.122,.66,.105,.10],[.949,.152,.669,.126,.11],
+    [.973,.147,.679,.117,.105],[1.011,.122,.684,.108,.096]]));
+
+  // The shell sweeps into a raised aft ridge; the tapered chin and opaque lens enclose the face.
+  const helmet = [[.972,.082,.689,.101,.087],[1.000,.126,.686,.149,.118],
+    [1.038,.170,.684,.209,.158],[1.092,.193,.687,.225,.186],[1.157,.204,.694,.225,.203],
+    [1.221,.208,.705,.211,.214],[1.282,.191,.723,.182,.212],[1.342,.161,.746,.151,.185],
+    [1.390,.107,.749,.107,.132],[1.425,.044,.736,.047,.060],[1.435,.010,.729,.013,.017]];
+  rig(lacquer,pearl,figure(helmet,28));
+  const helmetRail = angle => {
+    const x = Math.sin(angle), z = -Math.cos(angle);
+    const rail = curve(helmet.map(([y,w,c,front,back]) => vec(w*x,y,c+z*(z < 0 ? front : back))));
+    return (t, offset) => {
+      const p = rail.getPoint(t);
+      return [p.x+x*offset,p.y,p.z+z*offset];
+    };
+  };
+  const helmetTrim = (mat, color, points, radius, offset) => rig(mat,color,
+    piping(points.map(([angle,t]) => helmetRail(angle)(t,offset)),radius));
+
+  function visorSurface(lens) {
+    const positions = [], indices = [];
+    const columns = 28, rows = 7;
+    for (let i = 0; i <= columns; i++) {
+      const u = 2*i/columns-1, sweep = Math.abs(u);
+      const rail = helmetRail(u * (lens ? 1.82 : 1.91));
+      const bottom = .315 + .156*sweep**1.7 + (lens ? .028 : 0);
+      const top = .626 - .044*sweep*sweep - (lens ? .023 : 0);
+      for (let j = 0; j <= rows; j++) {
+        positions.push(...rail(THREE.MathUtils.lerp(bottom,top,j/rows), lens ? .017 : .010));
+        if (i === columns || j === rows) continue;
+        const a = i*(rows+1)+j, b = a+rows+1;
+        indices.push(a,a+1,b,b,a+1,b+1);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+    g.setIndex(indices);
+    g.computeVertexNormals();
+    return g;
   }
-  cap.computeVertexNormals();
-  plate(satin,hair,cap);
+  rig(alloy,carbon,visorSurface(false));
+  const visor = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: .48, roughness: .17 });
+  visor.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+      vec3 eye = normalize(vViewPosition);
+      vec3 r = reflect(-eye, normal);
+      float blueBand = 1.0 - smoothstep(0.02, 0.13, abs(r.y + 0.28 * r.x - 0.48));
+      float violetBand = 1.0 - smoothstep(0.015, 0.11, abs(r.y - 0.34 * r.x + 0.10));
+      float graze = 1.0 - clamp(dot(normal, eye), 0.0, 1.0);
+      outgoingLight += blueBand * vec3(0.024, 0.071, 0.19) + (violetBand + 0.6 * graze * graze) * vec3(0.065, 0.013, 0.14);
+      #include <opaque_fragment>
+    `);
+  };
+  rig(visor,0x11172f,visorSurface(true));
+
   for (const s of [-1,1]) {
-    ball(satin,skin,s*.162,1.13,.69,.030,.052,.031);
-    ball(lamps,ice,s*.188,1.136,.685,.014,.018,.014);
-    ball(satin,0xded5cb,s*.070,1.173,.537,.036,.014,.012);
-    ball(satin,0x403f48,s*.068,1.173,.526,.013,.013,.009);
-    plate(satin,hair,piping([[s*.037,1.176,.532],[s*.068,1.187,.533],[s*.105,1.180,.553]], .005, 6));
-    plate(satin,hair,piping([[s*.032,1.203,.54],[s*.068,1.213,.54],[s*.108,1.205,.555]], .007, 6));
-    plate(satin,hair,piping([[s*.153,1.251,.617],[s*.161,1.195,.619],[s*.15,1.119,.632]], .016, 8));
-    plate(satin,graphite,piping([[s*.19,.892,.55],[s*.158,.79,.486],[s*.115,.655,.423],[s*.09,.525,.393]], .023, 10));
+    helmetTrim(alloy,graphite,[[s*.32,.216],[s*.78,.229],[s*1.27,.302],[s*1.86,.396]],.012,.003);
+    helmetTrim(alloy,graphite,[[s*1.91,.514],[s*2.23,.647],[s*2.57,.746],[s*2.99,.716]],.017,.006);
+    helmetTrim(lamps,0x7c64ff,[[s*2.08,.579],[s*2.22,.641],[s*2.37,.695]],.008,.019);
+    helmetTrim(lamps,ice,[[s*2.56,.742],[s*2.72,.740],[s*2.88,.723]],.009,.021);
+    rig(alloy,graphite,piping([[s*.19,.892,.55],[s*.158,.79,.486],[s*.115,.655,.423],[s*.09,.525,.393]], .023, 10));
+    // Moving shoulder pads overlap the sleeves; the elbows, gloves and yoke remain planted.
+    rig(alloy,frost,ellipsoid(s*.249,.84,.593,.111,.094,.121));
     limb(alloy,frost,[s*.16,.43,.41],[s*.224,.52,-.25],.108);
     limb(satin,graphite,[s*.224,.52,-.25],[s*.21,.31,-.72],.081);
     ball(satin,carbon,s*.21,.30,-.75,.088,.071,.16);
@@ -394,21 +436,14 @@ export function buildLuminaMesh() {
     ball(satin,graphite,s*.284,.703,.062,.065,.047,.039);
     ball(alloy,frost,s*.222,.718,-.048,.034,.03,.058);
   }
-  plate(alloy,0x607a90,piping([[0,.872,.514],[0,.791,.428],[0,.65,.381],[0,.55,.354]], .012));
-  plate(lamps,ice,piping([[-.119,.823,.478],[-.085,.817,.461],[-.059,.823,.453]], .009, 5));
+  rig(alloy,0x607a90,piping([[0,.872,.514],[0,.791,.428],[0,.65,.381],[0,.55,.354]], .012));
+  rig(lamps,ice,piping([[-.119,.823,.478],[-.085,.817,.461],[-.059,.823,.453]], .009, 5));
   plate(alloy,graphite,piping([[-.27,.764,-.086],[-.265,.656,-.072],[-.165,.61,-.063],[0,.61,-.058],
     [.165,.61,-.063],[.265,.656,-.072],[.27,.764,-.086]], .030));
   ball(alloy,0x758ba6,0,.56,-.12,.15,.105,.21);
   ball(lamps,ice,0,.648,-.151,.082,.021,.063);
 
-  ball(alloy,0x9aaec7,0,1.356,.833,.081,.067,.062);
-  const ponytail = component('Lyra / high ponytail', tint(loft([
-    [0,0,.053,0,.046,.05], [.11,.014,.089,.048,.072,.07], [.24,.037,.083,.027,.065,.082],
-    [.44,.075,.076,-.083,.058,.10], [.66,.093,.058,-.19,.047,.07], [.86,.08,.023,-.24,.02,.033], [.95,.054,.005,-.23,.006,.006]
-  ], 12),hair), satin);
-  ponytail.position.set(0,1.365,.836);
-
-  // Sparse projected flight director. Open arcs leave her sightline and face unobstructed.
+  // Sparse projected flight director. Open arcs keep the sightline clear.
   const glyphs = [];
   for (const [r,start,end] of [[.209,.12,1.36],[.209,1.78,3.03],[.164,.44,1.34],[.164,1.80,2.72]]) {
     glyphs.push(new THREE.TorusGeometry(r,.008,4,15,end-start).rotateZ(start));
@@ -417,7 +452,8 @@ export function buildLuminaMesh() {
     glyphs.push(new THREE.BoxGeometry(.036,.008,.008).translate(i*.066,-.020,0));
   }
   glyphs.push(new THREE.BoxGeometry(.07,.011,.009), new THREE.BoxGeometry(.011,.063,.009));
-  const hudLight = new THREE.MeshBasicMaterial({color: 0x76f6ff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false});
+  const hudCyan = new THREE.Color(0x76f6ff), hudViolet = new THREE.Color(0xb290ff);
+  const hudLight = new THREE.MeshBasicMaterial({color: hudCyan, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false});
   const hud = component('Lyra / projected flight director',mergeGeometries(glyphs),hudLight);
   hud.position.set(0,.68,-.69);
   hud.rotation.x = -.75;
@@ -442,13 +478,21 @@ export function buildLuminaMesh() {
   const underglow = new THREE.MeshBasicMaterial({vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true});
   component('Induction ground effect',wash,underglow);
 
+  for (const [mat, pieces] of pilotBatches) {
+    const name = mat === lacquer ? 'Helmet / pearl shell' : mat === visor ? 'Helmet / ion visor' : mat === lamps ? 'Lyra / suit and helmet indicators' : 'Lyra / flight suit and helmet trim';
+    const geometry = mergeGeometries(pieces).translate(0,-pilot.position.y,-pilot.position.z);
+    component(name, geometry, mat, pilot);
+  }
   for (const [mat, pieces] of batches) {
-    component(mat === lacquer ? 'Pearl bodywork' : mat === alloy ? 'Machined trim' : mat === satin ? 'Cockpit / Lyra Vale' : 'Induction lighting', mergeGeometries(pieces), mat);
+    const mesh = component(mat === lacquer ? 'Pearl bodywork' : mat === alloy ? 'Machined trim' : mat === satin ? 'Cockpit / Lyra Vale' : 'Induction lighting', mergeGeometries(pieces), mat);
+    if (mat === lacquer) ship.userData.phantomHull = mesh.geometry; // Borrowed by the phantom; the visible hull owns it.
   }
 
   let lastElapsed = 0, turbinePhase = 0, throttle = .32;
-  ship.userData.updateSystems = (elapsed, ultActive = false, boost = 1.05) => {
+  ship.userData.updateSystems = (elapsed, ultActive = false, boost = 1.05, phantomPower = 0) => {
     const dt = Math.max(0, elapsed-lastElapsed);
+    const phase = ultActive && Number.isFinite(phantomPower) ? THREE.MathUtils.clamp(phantomPower,0,1) : 0;
+    const charge = ultActive ? .20+.80*phase : 0;
     const target = ultActive ? 1 : THREE.MathUtils.clamp((boost-.65)/1.25, 0, 1);
     throttle = THREE.MathUtils.damp(throttle, target, 11, dt);
     nitro.uniforms.time.value = elapsed;
@@ -458,19 +502,23 @@ export function buildLuminaMesh() {
       const width = .92+.33*throttle;
       jets[i].scale.set(width, width, (1.4+3.9*throttle)*flicker);
     }
-    const scan = Math.sin(elapsed*2.1), pulse = .5+.5*Math.sin(elapsed*(ultActive ? 5.2 : 2.1));
+    const scan = Math.sin(elapsed*2.1), idlePulse = .5+.5*scan;
+    const pulse = .5+.5*Math.sin(elapsed*5.2);
     turbinePhase += dt*(1.2+5.6*throttle);
     lastElapsed = elapsed;
     for (let i = 0; i < rotors.length; i++) {
       rotors[i].rotation.z = Math.sign(rotors[i].parent.position.x)*(1+(i%3)*.17)*turbinePhase;
     }
-    ponytail.rotation.y = .08*scan + (ultActive ? .075*Math.sin(elapsed*6.8) : 0);
-    ponytail.rotation.x = .032*Math.cos(elapsed*2.1) - (ultActive ? .12 : 0);
-    hud.position.y = .68+.018*scan+(ultActive ? .056 : 0);
+    // Negative pitch at the waist brings the helmet and torso toward the -Z nose.
+    pilot.rotation.x = THREE.MathUtils.damp(pilot.rotation.x,.012*scan-.32*charge,10,dt);
+    hud.position.y = .68+.018*scan+.063*charge;
     hud.rotation.z = .075*scan;
-    hud.scale.setScalar(ultActive ? 1.56 : 1.28);
-    hudLight.opacity = .62+.18*pulse+(ultActive ? .18 : 0);
-    underglow.opacity = (ultActive ? .65 : .26)+.10*pulse;
+    hud.scale.setScalar(1.28+.28*charge);
+    hudLight.color.copy(hudCyan).lerp(hudViolet,phase);
+    hudLight.opacity = .62+.18*idlePulse+charge*(.14+.04*pulse);
+    underglow.opacity = .26+.10*idlePulse+charge*(.34+.05*pulse);
+    lamps.color.setScalar(1+charge*(.19+.15*pulse));
+    lacquer.emissiveIntensity = charge*(.062+.042*pulse);
   };
   ship.userData.updateSystems(0);
   return ship;

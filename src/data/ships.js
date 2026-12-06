@@ -1,3 +1,5 @@
+import { PHANTOM_DURATION, PHANTOM_COOLDOWN } from '../game/PhantomOverdrive.js';
+
 export const SHIPS = [
   {
     id: 'valkyrie',
@@ -172,11 +174,12 @@ export const SHIPS = [
       projectileShape: 'lance'
     },
     ultimate: {
-      name: 'PRISM SLIPSTREAM',
-      shortName: 'PRISM SLIPSTREAM',
-      description: 'Open a prism gate, steer twin ribbons of light through hostiles, then release a widening wave.',
-      duration: 4.8,
-      type: 'prism_slipstream'
+      name: 'PHANTOM OVERDRIVE',
+      shortName: 'PHANTOM OVERDRIVE',
+      description: 'Deploy phantom doubles, collapse them into a singularity, then unleash a radial plasma blast.',
+      duration: PHANTOM_DURATION,
+      cooldown: PHANTOM_COOLDOWN,
+      type: 'phantom_overdrive'
     }
   }
 ];

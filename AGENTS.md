@@ -20,7 +20,7 @@ description: Always-on project context, architecture, gotchas, and deployment gu
   - `valkyrie` (**AEGIS VALKYRIE MK-I**, `public/assets/ship_valkyrie.jpg`) — Heavy Assault Striker, Ultimate: `NOVA ORBITAL BARRAGE`.
   - `viper` (**PHANTOM VIPER-X**, `public/assets/ship_viper.jpg`) — Stealth Ion Interceptor, Ultimate: `ION TEMPEST OVERDRIVE`.
   - `sovereign` (**CRIMSON SOVEREIGN**, `public/assets/ship_sovereign.jpg`) — Abyssal Bio-Storm Ravager (glowing crimson lightning-vein armor, demon-jaw vents, towering V-tail fins, violet bio-lightning tendrils, 4 underwing missiles), Ultimate: `ABYSSAL STORM APOCALYPSE`.
-  - `lumina` (**LUMINA VEIL GT**, `public/assets/ship_lumina.png`): Lyra Vale's pearl induction roadster with a transparent cockpit. `LuminaMesh.js` animates the pilot rig and twin rear nitro exhausts; `PrismSlipstream.js` implements its three-stage `PRISM SLIPSTREAM` Ultimate.
+  - `lumina` (**LUMINA VEIL GT**, `public/assets/ship_lumina.png`): Lyra Vale's pearl induction roadster with a transparent cockpit and twin rear nitro exhausts. `PhantomOverdrive.js` drives its six-stage `PHANTOM OVERDRIVE` Ultimate, `PhantomVFX.js` renders it, and `CinematicCamera.js` blends the skippable shots over the combat camera.
 
 ## 3. Build, Dev & Deploy Workflow (CRITICAL!)
 - **Why `esbuild` instead of Vite:** The local directory name (`Game#1`) contains `#`, which breaks Vite HTML module resolution. **ALWAYS** use the custom esbuild scripts:

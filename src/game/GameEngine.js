@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { CinematicCamera } from './CinematicCamera.js';
 import { getShipById } from '../data/ships.js';
 import { getSectorById, SECTORS, ENDLESS_THEME, generateEndlessWave, getEndlessBoss } from '../data/levels.js';
 import { buildPlayerShipMesh, buildPickupMesh } from './ShipBuilder.js';
@@ -38,6 +39,9 @@ export class GameEngine {
     this.camera.position.set(0, 32, 28);
     this.camera.lookAt(0, 0, -5);
     this.cameraMode = 'tactical';
+    this.combatCamera = this.camera.clone();
+    this.cinematicCamera = new CinematicCamera();
+    this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     this.combatCameraTarget = new THREE.Vector3();
     this.chaseDrag = null;
 
@@ -96,6 +100,7 @@ export class GameEngine {
     this.invulnTimer = 0;
 
     this.ultCharge = 35; // Start with partial charge so player sees the bar alive
+    this.ultCooldown = 0;
     this.score = 0;
     this.combo = 0;
     this.comboTimer = 0;
@@ -174,6 +179,8 @@ export class GameEngine {
     this.camera.fov = this.isPortrait
       ? THREE.MathUtils.clamp(52 / Math.pow(aspect, 0.48), 58, 78)
       : 52;
+    this.combatCamera.aspect = aspect;
+    this.combatCamera.fov = this.camera.fov;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
     if (this.mode === 'hangar') this.hangarViewWidth = this.hangarViewport.clientWidth;
@@ -217,28 +224,42 @@ export class GameEngine {
     const chase = this.cameraMode === 'chase';
     const shake = snap ? { x: 0, y: 0 } : this.vfx.getShakeOffset(dt, this.settings?.screenShake !== false);
     const target = this.combatCameraTarget;
+    const camera = this.combatCamera;
 
     if (chase) {
-      const tanFov = Math.tan(THREE.MathUtils.degToRad(this.camera.fov * 0.5));
-      const distance = Math.max(16.5, 7.8 / (tanFov * this.camera.aspect));
+      const tanFov = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5));
+      const distance = Math.max(16.5, 7.8 / (tanFov * camera.aspect));
       const height = distance * (this.isPortrait ? 0.79 : 0.58);
       target.set(x * 0.86 + shake.x * 0.42, height + shake.y * 0.45, z + distance);
-      this.camera.position.lerp(target, snap ? 1 : 1 - Math.exp(-12 * dt));
+      camera.position.lerp(target, snap ? 1 : 1 - Math.exp(-12 * dt));
 
       // Keep the stern in the lower third of the frame and the enemy lane ahead of it.
       const pitch = Math.atan2(height, distance) - Math.atan(tanFov * 0.35);
       const lookAhead = height / Math.tan(pitch);
-      this.camera.lookAt(this.camera.position.x * 0.92, this.camera.position.y - height, this.camera.position.z - lookAhead);
+      camera.lookAt(camera.position.x * 0.92, camera.position.y - height, camera.position.z - lookAhead);
     } else {
       target.set(x * (this.isPortrait ? 0.34 : 0.24) + shake.x,
         (this.isPortrait ? 43.5 : 33.5) + shake.y, (this.isPortrait ? 33.0 : 27.5) + z * 0.12);
-      this.camera.position.lerp(target, snap ? 1 : Math.min(1, dt * 8));
-      this.camera.lookAt(x * (this.isPortrait ? 0.2 : 0.14), 0, -5.5);
+      camera.position.lerp(target, snap ? 1 : Math.min(1, dt * 8));
+      camera.lookAt(x * (this.isPortrait ? 0.2 : 0.14), 0, -5.5);
     }
-    this.camera.updateMatrixWorld();
+    this.cinematicCamera.apply(this.camera, camera, this.weapons.phantomOverdrive,
+      this.playerPos, this.isPortrait, this.reducedMotion.matches, shake);
+  }
+
+  skipUltimateCamera() {
+    const phantom = this.weapons.phantomOverdrive;
+    if (this.reducedMotion.matches || !phantom || !this.cinematicCamera.skip(phantom.age)) return false;
+    this._emitHud(true);
+    return true;
   }
 
   _spawnPlayerMesh(shipId) {
+    this.weapons.releasePhantom();
+    if (this.camera.fov !== this.combatCamera.fov) {
+      this.camera.fov = this.combatCamera.fov;
+      this.camera.updateProjectionMatrix();
+    }
     if (this.playerMesh) {
       this.scene.remove(this.playerMesh);
       const resources = new Set();
@@ -383,6 +404,7 @@ export class GameEngine {
     this.playerMesh.rotation.set(0, 0, 0);
 
     this.ultCharge = 25;
+    this.ultCooldown = 0;
     this.score = 0;
     this.combo = 0;
     this.comboTimer = 0;
@@ -414,7 +436,7 @@ export class GameEngine {
   pause() {
     if (this.mode !== 'playing') return;
     this.mode = 'paused';
-    this.sound.stopPrismCue();
+    this.sound.stopPhantomCue();
     this.callbacks.onPauseChange?.(true);
   }
 
@@ -422,6 +444,7 @@ export class GameEngine {
     if (this.mode !== 'paused') return;
     this.mode = 'playing';
     this.lastFrameTime = performance.now();
+    this.weapons.phantomOverdrive?.resumeSound();
     this.callbacks.onPauseChange?.(false);
   }
 
@@ -431,14 +454,22 @@ export class GameEngine {
   }
 
   _tryActivateUltimate() {
-    if (this.ultCharge < 100 || this.weapons.ultActive) return false;
+    if (this.ultCharge < 100 || this.weapons.ultActive || this.ultCooldown > 0) return false;
+    const { ultimate } = this.shipDef;
+    const isPhantom = ultimate.type === 'phantom_overdrive';
+    if (isPhantom && this.victoryDelayTimer > 0) return false;
     this.ultCharge = 0;
-    this.invulnTimer = Math.max(this.invulnTimer, this.shipDef.ultimate.duration);
-    this.weapons.activateUltimate(this.playerPos, this.enemies.enemies);
-    this.enemies.clearEnemyBullets();
-    const isPrism = this.weapons.ultType === 'prism_slipstream';
-    this.callbacks.onBanner?.(this.shipDef.ultimate.name,
-      isPrism ? `${this.shipDef.pilot.toUpperCase()} // APERTURE ONLINE` : 'ULTIMATE UNLEASHED!', isPrism ? 'prism' : 'ult');
+    this.ultCooldown = ultimate.cooldown || 0;
+    this.cinematicCamera.reset();
+    if (!isPhantom) {
+      this.invulnTimer = Math.max(this.invulnTimer, ultimate.duration);
+      this.enemies.clearEnemyBullets();
+    }
+    const graphics = this.settings?.graphics || 'high';
+    const quality = this.isPortrait && graphics === 'high' ? 'medium' : graphics;
+    this.weapons.activateUltimate(this.playerPos, this.enemies.enemies, this.playerMesh, quality);
+    this.callbacks.onBanner?.(ultimate.name,
+      isPhantom ? `${this.shipDef.pilot.toUpperCase()} // REACTOR ONLINE` : 'ULTIMATE UNLEASHED!', isPhantom ? 'phantom' : 'ult');
     this._emitHud(true);
     return true;
   }
@@ -479,7 +510,9 @@ export class GameEngine {
   _animateThrusters(boostAmount = 1.0, dt = 0.016) {
     const playing = this.mode === 'playing';
     const drive = playing && this.weapons.overdriveTimer > 0 ? Math.max(boostAmount, 1.7) : boostAmount;
-    this.playerMesh?.userData.updateSystems?.(this.elapsed, playing && this.weapons.ultActive, drive);
+    const phantom = this.weapons.phantomOverdrive;
+    this.playerMesh?.userData.updateSystems?.(this.elapsed, playing && this.weapons.ultActive,
+      drive, playing ? phantom?.power ?? 0 : 0);
     if (this.playerMesh?.userData?.flames) {
       for (const flame of this.playerMesh.userData.flames) {
         const flicker = 0.82 + Math.random() * 0.38;
@@ -684,6 +717,13 @@ export class GameEngine {
       vz = THREE.MathUtils.clamp((targetZ - this.playerPos.z) * 9.0, -this.moveSpeed * 1.25, this.moveSpeed * 1.25);
     }
 
+    // Keep steering live during the shot and ease back to full speed as the camera releases.
+    const phantom = this.weapons.phantomOverdrive;
+    if (phantom && !this.reducedMotion.matches) {
+      const authority = 1 - 0.33 * this.cinematicCamera.weight(phantom.age);
+      vx *= authority;
+      vz *= authority;
+    }
     this.playerVel.x = THREE.MathUtils.lerp(this.playerVel.x, vx, Math.min(1, dt * 14));
     this.playerVel.z = THREE.MathUtils.lerp(this.playerVel.z, vz, Math.min(1, dt * 14));
 
@@ -701,8 +741,6 @@ export class GameEngine {
     this.playerMesh.rotation.y = 0;
 
     const boostFlame = this.playerVel.z < -4 ? 1.55 : this.playerVel.z > 4 ? 0.65 : 1.05;
-    this._animateThrusters(this.weapons.ultActive ? 1.9 : boostFlame, dt);
-    this._updateCombatCamera(dt);
 
     // Shield visual decay & invulnerability blink
     if (this.invulnTimer > 0) {
@@ -734,12 +772,16 @@ export class GameEngine {
     }
 
     // 2. Ultimate Activation
+    if (this.ultCooldown > 0) {
+      this.ultCooldown = Math.max(0, this.ultCooldown - dt);
+      if (this.ultCooldown === 0) this.ultCharge = 100;
+    }
     if (this.input.consumeUltimate()) {
       this._tryActivateUltimate();
     }
 
     // Passive slight ult trickle
-    if (!this.weapons.ultActive) {
+    if (!this.weapons.ultActive && this.ultCooldown === 0) {
       this.ultCharge = Math.min(100, this.ultCharge + dt * 1.4 * this.ultChargeMult);
     }
 
@@ -754,7 +796,10 @@ export class GameEngine {
       this.permanentDamageMult
     );
 
-    if (this.weapons.ultActive && this.weapons.ultType !== 'prism_slipstream' && this.enemies.enemyBullets.length > 0) {
+    this._animateThrusters(this.weapons.ultActive && !this.weapons.phantomOverdrive ? 1.9 : boostFlame, dt);
+    this._updateCombatCamera(dt);
+
+    if (this.weapons.ultActive && !this.weapons.phantomOverdrive && this.enemies.enemyBullets.length > 0) {
       // Vaporize incoming bullets near the ultimate beams
       for (let i = this.enemies.enemyBullets.length - 1; i >= 0; i--) {
         const eb = this.enemies.enemyBullets[i];
@@ -766,7 +811,8 @@ export class GameEngine {
     }
 
     for (const hit of ultHits) {
-      this._applyDamageToEnemy(hit.enemy, hit.damage, hit.kind || 'ult');
+      if (hit.turret) this._applyDamageToTurret(hit.turret, hit.damage, hit.kind);
+      else this._applyDamageToEnemy(hit.enemy, hit.damage, hit.kind || 'ult');
     }
 
     // 4. Wave & Boss Spawning
@@ -962,7 +1008,7 @@ export class GameEngine {
         'boss'
       );
     });
-    if (!this.weapons.ultActive) {
+    if (!this.weapons.ultActive && this.ultCooldown === 0) {
       this.ultCharge = Math.min(100, this.ultCharge + (killed ? 5.2 : 0.48) * this.ultChargeMult);
     }
 
@@ -1014,7 +1060,7 @@ export class GameEngine {
             'upgrade'
           );
         } else {
-          this.victoryDelayTimer = 1.65;
+          this.victoryDelayTimer = Math.max(1.65, this.weapons.phantomOverdrive?.detonated ? this.weapons.ultTimer : 0);
           this.callbacks.onBanner?.('SECTOR BOSS DESTROYED!', `+${this.currentSector.rewardCredits} CREDITS`, 'upgrade');
         }
       } else {
@@ -1039,7 +1085,7 @@ export class GameEngine {
     }
 
     const killed = this.enemies.damageTurret(turret, finalDamage);
-    if (!this.weapons.ultActive) {
+    if (!this.weapons.ultActive && this.ultCooldown === 0) {
       this.ultCharge = Math.min(100, this.ultCharge + (killed ? 6.5 : 0.6) * this.ultChargeMult);
     }
 
@@ -1254,7 +1300,7 @@ export class GameEngine {
         const grazeDist = eb.radius + grazeOuterRadius;
         if (distSq <= grazeDist * grazeDist) {
           eb.grazed = true;
-          this.ultCharge = Math.min(100, this.ultCharge + 4 * this.ultChargeMult);
+          if (this.ultCooldown === 0) this.ultCharge = Math.min(100, this.ultCharge + 4 * this.ultChargeMult);
           this.score += 50;
           if (this.combo > 0) this.comboTimer = Math.min(4.0, this.comboTimer + 0.6);
           if (this.playerShieldDome) {
@@ -1287,7 +1333,7 @@ export class GameEngine {
   }
 
   _damagePlayer(amount) {
-    if (this.invulnTimer > 0 || this.weapons.ultActive || this.victoryDelayTimer > 0) return;
+    if (this.invulnTimer > 0 || (this.weapons.ultActive && !this.weapons.phantomOverdrive) || this.victoryDelayTimer > 0) return;
 
     this.invulnTimer = 0.55;
     this.shieldRegenDelay = 3.5;
@@ -1398,9 +1444,9 @@ export class GameEngine {
       this.sound.playPickup(false);
       this.callbacks.onFloatText?.('+32% HULL', 'green', pos);
     } else if (type === 'ult') {
-      this.ultCharge = Math.min(100, this.ultCharge + 28);
+      if (this.ultCooldown === 0) this.ultCharge = Math.min(100, this.ultCharge + 28);
       this.sound.playPickup(false);
-      this.callbacks.onFloatText?.('+28% ULT', 'gold', pos);
+      this.callbacks.onFloatText?.(this.ultCooldown > 0 ? 'REACTOR COOLING' : '+28% ULT', 'gold', pos);
     } else if (type === 'overdrive') {
       this.weapons.activateOverdrive(8.0);
       this.sound.playPickup(true);
@@ -1410,7 +1456,8 @@ export class GameEngine {
 
   _completeSector() {
     this.mode = 'victory';
-    this.weapons.clearPrismSlipstream();
+    this.weapons.clearPhantom();
+    this._updateCombatCamera(0, true);
     this.sound.playPickup(true);
     this.sound.setBGMMode('menu');
     const hpRatio = this.hp / this.maxHp;
@@ -1428,7 +1475,8 @@ export class GameEngine {
 
   _triggerGameOver() {
     this.mode = 'gameover';
-    this.weapons.clearPrismSlipstream();
+    this.weapons.clearPhantom();
+    this._updateCombatCamera(0, true);
     this.vfx.spawnExplosion(this.playerPos, 0x00e5ff, 2.4);
     this.sound.playExplosion(true);
     this.sound.setBGMMode('menu');
@@ -1453,6 +1501,7 @@ export class GameEngine {
 
     const totalWaves = this.currentSector.waves.length;
     const boss = this.enemies.boss;
+    const phantom = this.weapons.phantomOverdrive;
 
     this.callbacks.onHudUpdate({
       isEndless: this.isEndless,
@@ -1464,6 +1513,11 @@ export class GameEngine {
       maxShield: this.maxShield,
       ultCharge: Math.floor(this.ultCharge),
       ultActive: this.weapons.ultActive,
+      ultCooldown: this.ultCooldown,
+      ultCooldownTotal: this.shipDef.ultimate.cooldown,
+      ultCallout: phantom?.callout,
+      ultCameraSkippable: Boolean(phantom && !this.reducedMotion.matches && this.cinematicCamera.skipStart === null),
+      cameraMode: this.cameraMode,
       ultName: this.shipDef.ultimate.shortName,
       score: this.score,
       combo: this.combo,

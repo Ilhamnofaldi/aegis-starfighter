@@ -344,11 +344,17 @@ export class UIManager {
     }
   }
 
-  setCombatCamera(mode) {
+  setCombatCamera(mode, skippable = false) {
     const button = document.getElementById('btn-hud-camera');
     const chase = mode === 'chase';
-    button.setAttribute('aria-pressed', String(chase));
-    button.title = `Camera View [C]: ${chase ? 'Chase' : 'Tactical'}`;
+    const label = skippable ? 'SKIP' : 'VIEW';
+    const title = skippable ? 'Skip cinematic [C]' : `Camera View [C]: ${chase ? 'Chase' : 'Tactical'}`;
+    if (button.title === title) return;
+    button.textContent = label;
+    button.title = title;
+    button.setAttribute('aria-label', skippable ? 'Skip cinematic' : 'Chase camera');
+    if (skippable) button.removeAttribute('aria-pressed');
+    else button.setAttribute('aria-pressed', String(chase));
   }
 
   setPauseVisible(visible) {
@@ -406,20 +412,19 @@ export class UIManager {
     // Ultimate gauge HUD
     const ultBtn = document.getElementById('btn-hud-ult');
     const isTouch = window.matchMedia('(max-width: 820px)').matches || 'ontouchstart' in window;
+    const cooling = data.ultCooldown > 0;
+    const charge = cooling ? 100 * (1 - data.ultCooldown / data.ultCooldownTotal) : data.ultCharge;
     document.getElementById('hud-ult-name').textContent = data.ultName;
-    document.getElementById('hud-ult-pct').textContent = data.ultActive ? 'ACTIVE!' : `${data.ultCharge}%`;
-    document.getElementById('hud-ult-fill').style.width = `${data.ultActive ? 100 : data.ultCharge}%`;
-    const ready = data.ultCharge >= 100 && !data.ultActive;
+    document.getElementById('hud-ult-pct').textContent = data.ultActive ? 'ACTIVE!' : cooling ? `${Math.ceil(data.ultCooldown)}s` : `${data.ultCharge}%`;
+    document.getElementById('hud-ult-fill').style.width = `${data.ultActive ? 100 : charge}%`;
+    const ready = data.ultCharge >= 100 && !data.ultActive && !cooling;
     ultBtn.classList.toggle('ready', ready || data.ultActive);
     document.getElementById('hud-ult-hint').textContent = data.ultActive
-      ? 'HYPER WEAPON ENGAGED!'
-      : ready
-        ? isTouch
-          ? '⚡ TAP HERE TO ACTIVATE!'
-          : 'READY! PRESS [E] / [SHIFT] / CLICK'
-        : isTouch
-          ? 'CHARGING... TAP WHEN 100%'
-          : 'CHARGING... [E / SHIFT]';
+      ? data.ultCallout || 'HYPER WEAPON ENGAGED!'
+      : cooling ? 'REACTOR COOLDOWN'
+      : ready ? (isTouch ? '⚡ TAP HERE TO ACTIVATE!' : 'READY! PRESS [E] / [SHIFT] / CLICK')
+      : isTouch ? 'CHARGING... TAP WHEN 100%' : 'CHARGING... [E / SHIFT]';
+    this.setCombatCamera(data.cameraMode, data.ultCameraSkippable);
 
     // Boss bar (supports multi-layered HP stacks!)
     const bossBox = document.getElementById('hud-boss-box');

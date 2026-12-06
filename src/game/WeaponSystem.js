@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { getWeaponTierForXp, WEAPON_TIERS } from '../data/upgrades.js';
 import { buildWingDroneMesh } from './ShipBuilder.js';
-import { PrismSlipstream } from './PrismSlipstream.js';
+import { PhantomOverdrive } from './PhantomOverdrive.js';
+import { PhantomVFX } from './PhantomVFX.js';
 
 export class WeaponSystem {
   constructor(scene, sound, vfx) {
@@ -12,7 +13,8 @@ export class WeaponSystem {
     this.bullets = [];
     this.drones = [];
     this.ultBeams = [];
-    this.prismSlipstream = null;
+    this.phantomOverdrive = null;
+    this.phantomEffect = null;
 
     this.fireTimer = 0;
     this.missileTimer = 0;
@@ -234,14 +236,19 @@ export class WeaponSystem {
     }
   }
 
-  activateUltimate(playerPos, enemies) {
+  activateUltimate(playerPos, enemies, playerMesh, quality = 'high') {
     if (this.ultActive) return;
     this.clearUltBeams();
     this.ultActive = true;
     this.ultTimer = this.shipDef.ultimate.duration;
     this.ultTickTimer = 0;
-    if (this.ultType === 'prism_slipstream') {
-      this.prismSlipstream = new PrismSlipstream(this.scene, this.sound, playerPos, this.ultTimer);
+    if (this.ultType === 'phantom_overdrive') {
+      const mobile = PhantomVFX.isMobile();
+      if (this.phantomEffect?.quality !== quality || this.phantomEffect?.mobile !== mobile) {
+        this.releasePhantom();
+        this.phantomEffect = new PhantomVFX(playerMesh, quality, mobile);
+      }
+      this.phantomOverdrive = new PhantomOverdrive(this.phantomEffect, this.scene, this.sound, this.vfx, playerPos);
       return;
     }
     this.sound.playUltimate();
@@ -575,7 +582,7 @@ export class WeaponSystem {
 
     const instantDamageEvents = [];
 
-    if (isFiring || this.ultActive) {
+    if (isFiring || (this.ultActive && !this.phantomOverdrive)) {
       // 1. Primary Plasma / Ion Blasters
       if (this.fireTimer <= 0) {
         this.fireTimer = tier.fireInterval / fireRateMult;
@@ -723,10 +730,10 @@ export class WeaponSystem {
     }
 
     // Update Active Ultimate Beams & Damage Ticks
-    if (this.prismSlipstream) {
+    if (this.phantomOverdrive) {
       this.ultTimer = Math.max(0, this.ultTimer - dt);
-      this.prismSlipstream.update(this.shipDef.ultimate.duration - this.ultTimer, playerPos, enemies, baseDmg, instantDamageEvents);
-      if (this.ultTimer < 1e-8) this.clearPrismSlipstream();
+      this.phantomOverdrive.update(dt, playerPos, enemies, baseDmg, instantDamageEvents);
+      if (this.ultTimer < 1e-8) this.clearPhantom();
     } else if (this.ultActive) {
       this.ultTimer -= dt;
       this.ultTickTimer -= dt;
@@ -885,16 +892,22 @@ export class WeaponSystem {
     this.drones = [];
   }
 
-  clearPrismSlipstream() {
-    if (!this.prismSlipstream) return;
-    this.prismSlipstream.dispose();
-    this.prismSlipstream = null;
+  clearPhantom() {
+    if (!this.phantomOverdrive) return;
+    this.phantomOverdrive.stop();
+    this.phantomOverdrive = null;
     this.ultTimer = 0;
     this.ultActive = false;
   }
 
+  releasePhantom() {
+    this.clearPhantom();
+    this.phantomEffect?.dispose();
+    this.phantomEffect = null;
+  }
+
   clearUltBeams() {
-    this.clearPrismSlipstream();
+    this.clearPhantom();
     for (const b of this.ultBeams) {
       this.scene.remove(b);
     }

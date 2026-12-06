@@ -251,6 +251,10 @@ ui.setCombatCamera(engine.cameraMode);
 
 function toggleCombatCamera() {
   if (engine.mode !== 'playing') return;
+  if (engine.skipUltimateCamera()) {
+    ui.clearFloats();
+    return;
+  }
   const mode = engine.cameraMode === 'chase' ? 'tactical' : 'chase';
   engine.setCombatCamera(mode);
   ui.setCombatCamera(mode);

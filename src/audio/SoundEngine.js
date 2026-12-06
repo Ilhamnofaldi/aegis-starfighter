@@ -1,3 +1,52 @@
+// Layers: [waveform or filter, start Hz, end Hz, peak gain, attack, duration, delay?].
+const PHANTOM_CUES = new Map([
+  ['activation', {
+    tones: [
+      ['triangle', 58, 235, 0.14, 0.32, 0.90],
+      ['sine', 174, 705, 0.07, 0.40, 0.86, 0.028]
+    ],
+    noise: [['bandpass', 260, 1650, 0.10, 0.33, 0.89]]
+  }],
+  ['charging', {
+    tones: [
+      ['triangle', 118, 295, 0.12, 1.23, 1.46],
+      ['sine', 236, 590, 0.075, 1.20, 1.43, 0.03],
+      ['sine', 354, 885, 0.035, 1.18, 1.41, 0.05]
+    ],
+    noise: [['bandpass', 720, 2350, 0.055, 1.24, 1.46]]
+  }],
+  ['clones', {
+    tones: [
+      ['triangle', 560, 820, 0.09, 0.012, 0.13],
+      ['sine', 940, 625, 0.078, 0.009, 0.14, 0.14],
+      ['triangle', 710, 1065, 0.073, 0.012, 0.16, 0.29],
+      ['sine', 1290, 860, 0.055, 0.012, 0.17, 0.44]
+    ],
+    noise: [
+      ['bandpass', 1850, 3100, 0.10, 0.009, 0.105],
+      ['bandpass', 2600, 1500, 0.083, 0.012, 0.13, 0.29]
+    ]
+  }],
+  ['singularity', {
+    tones: [['sine', 176, 49, 0.13, 0.78, 0.96]],
+    noise: [['bandpass', 3100, 170, 0.27, 0.80, 0.97]]
+  }],
+  ['detonation', {
+    tones: [['sine', 112, 38, 0.27, 0.008, 0.68]],
+    noise: [
+      ['bandpass', 3150, 1120, 0.14, 0.005, 0.11],
+      ['lowpass', 810, 125, 0.23, 0.018, 0.73]
+    ]
+  }],
+  ['afterglow', {
+    tones: [
+      ['sine', 528, 494, 0.052, 0.15, 2.16],
+      ['sine', 792, 741, 0.037, 0.21, 2.11, 0.045]
+    ],
+    noise: [['bandpass', 4600, 1950, 0.15, 0.12, 2.35]]
+  }]
+]);
+
 export class SoundEngine {
   constructor() {
     this.ctx = null;
@@ -10,7 +59,7 @@ export class SoundEngine {
     this.bgmStep = 0;
     this.bgmMode = 'menu';
     this.lastHitTime = 0;
-    this.prismCue = null;
+    this.phantomCue = null;
     this.settings = {
       masterVolume: 0.75,
       sfxVolume: 0.85,
@@ -65,6 +114,7 @@ export class SoundEngine {
     this.masterGain.gain.setTargetAtTime(this.settings.masterVolume, now, 0.04);
     this.sfxGain.gain.setTargetAtTime(this.settings.sfxVolume, now, 0.04);
     this.bgmGain.gain.setTargetAtTime(this.settings.bgmVolume * 0.34, now, 0.08);
+    if (this.settings.masterVolume <= 0 || this.settings.sfxVolume <= 0) this.stopPhantomCue();
   }
 
   setBGMMode(mode) {
@@ -543,50 +593,77 @@ export class SoundEngine {
     });
   }
 
-  playPrismCue(phase) {
-    if (!this.ctx || this.ctx.state !== 'running' || this.settings.masterVolume <= 0 || this.settings.sfxVolume <= 0) return;
-    this.stopPrismCue();
-    const now = this.ctx.currentTime;
-    const opening = phase === 'aperture', release = phase === 'release';
-    const duration = opening ? 0.58 : release ? 0.72 : 0.42;
-    // The same open fifth refracts upward, shimmers in two voices, then resolves one octave down.
-    const root = opening ? 277.18 : 554.37;
-    const cue = { bus: this.ctx.createGain(), voices: [] };
-    this.prismCue = cue;
-    cue.bus.connect(this.sfxGain);
-    let remaining = 2;
-    for (let i = 0; i < 2; i++) {
-      const osc = this.ctx.createOscillator(), gain = this.ctx.createGain();
-      const t = now + i * 0.026, pitch = root * (i ? 1.5 : 1);
-      osc.type = i ? 'sine' : 'triangle';
-      osc.frequency.setValueAtTime(pitch, t);
-      osc.frequency.exponentialRampToValueAtTime(pitch * (opening ? 2 : release ? 0.5 : 1.025), t + duration * 0.78);
-      gain.gain.setValueAtTime(0.0001, t);
-      gain.gain.linearRampToValueAtTime(i ? 0.062 : 0.087, t + (opening ? 0.095 : 0.025));
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
-      osc.connect(gain);
+  playPhantomCue(phase) {
+    const recipe = PHANTOM_CUES.get(phase);
+    if (!recipe) return;
+    this.stopPhantomCue();
+    const { ctx, sfxGain, noiseBuffer } = this;
+    if (!ctx || ctx.state !== 'running' || this.settings.masterVolume <= 0 || this.settings.sfxVolume <= 0) return;
+
+    const now = ctx.currentTime;
+    const cue = { ctx, bus: ctx.createGain(), voices: new Set() };
+    cue.bus.connect(sfxGain);
+    this.phantomCue = cue;
+
+    const playLayer = ([type, from, to, peak, attack, duration, delay = 0], noise) => {
+      if (noise && !noiseBuffer) return;
+      const start = now + delay, end = start + duration;
+      const source = noise ? ctx.createBufferSource() : ctx.createOscillator();
+      const filter = noise ? ctx.createBiquadFilter() : null;
+      const gain = ctx.createGain();
+      if (filter) {
+        source.buffer = noiseBuffer;
+        source.loop = true; // Longer envelopes reuse the noise buffer until the layer stops.
+        filter.type = type;
+        source.connect(filter);
+      } else {
+        source.type = type;
+      }
+      const voiceNode = filter || source;
+      voiceNode.frequency.setValueAtTime(from, start);
+      voiceNode.frequency.exponentialRampToValueAtTime(to, end);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.linearRampToValueAtTime(peak, start + attack);
+      gain.gain.exponentialRampToValueAtTime(0.0001, end);
+      voiceNode.connect(gain);
       gain.connect(cue.bus);
-      cue.voices.push(osc);
-      osc.onended = () => {
-        osc.disconnect();
+
+      const release = () => {
+        if (!cue.voices.delete(voice)) return;
+        source.onended = null;
+        source.disconnect();
+        filter?.disconnect();
         gain.disconnect();
-        if (--remaining === 0) {
+        if (cue.voices.size === 0) {
           cue.bus.disconnect();
-          if (this.prismCue === cue) this.prismCue = null;
+          if (this.phantomCue === cue) this.phantomCue = null;
         }
       };
-      osc.start(t);
-      osc.stop(t + duration);
-    }
+      const voice = { source, end, release };
+      cue.voices.add(voice);
+      source.onended = release;
+      if (noise) source.start(start, Math.random() * 0.4);
+      else source.start(start);
+      source.stop(end);
+    };
+
+    for (const layer of recipe.tones) playLayer(layer, false);
+    for (const layer of recipe.noise) playLayer(layer, true);
   }
 
-  stopPrismCue() {
-    const cue = this.prismCue;
+  stopPhantomCue() {
+    const cue = this.phantomCue;
     if (!cue) return;
-    this.prismCue = null;
-    const now = this.ctx.currentTime;
-    cue.bus.gain.setTargetAtTime(0, now, 0.004);
-    for (const osc of cue.voices) osc.stop(now + 0.02);
+    this.phantomCue = null;
+    const now = cue.ctx.currentTime;
+    const running = cue.ctx.state === 'running';
+    const cut = running ? now + 0.025 : now;
+    if (running) cue.bus.gain.setTargetAtTime(0, now, 0.004);
+    for (const voice of cue.voices) {
+      if (cut < voice.end) voice.source.stop(cut);
+      // A suspended context cannot deliver ended until it renders again.
+      if (!running) voice.release();
+    }
   }
 
   playUltimate() {
