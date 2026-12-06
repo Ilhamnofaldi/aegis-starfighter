@@ -133,7 +133,9 @@ export class GameEngine {
       this.hangarDragging = false;
     });
 
-    // Resize listener
+    // Resize listener + initial responsive FOV calibration
+    this.isPortrait = window.innerWidth / Math.max(1, window.innerHeight) < 0.95;
+    this._onResize();
     window.addEventListener('resize', () => this._onResize());
 
     // Initial setup for preview mode
@@ -147,7 +149,13 @@ export class GameEngine {
   _onResize() {
     const w = window.innerWidth;
     const h = window.innerHeight;
-    this.camera.aspect = w / h;
+    const aspect = w / Math.max(1, h);
+    this.isPortrait = aspect < 0.95;
+    this.camera.aspect = aspect;
+    // Keep horizontal arena fully visible on narrow portrait phones while preserving crisp 52deg FOV on desktop
+    this.camera.fov = this.isPortrait
+      ? THREE.MathUtils.clamp(52 / Math.pow(aspect, 0.48), 58, 78)
+      : 52;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
   }
@@ -392,12 +400,21 @@ export class GameEngine {
     this.playerMesh.rotation.y = Math.sin(this.elapsed * 0.4) * 0.14;
     this._animateThrusters(1.25);
 
-    // Heroic angled 3/4 preview camera showing every armor detail, cockpit, and thruster!
-    const camX = -3.6 + Math.sin(this.elapsed * 0.38) * 2.2;
-    const camY = 4.6 + Math.cos(this.elapsed * 0.45) * 0.7;
-    const camZ = 9.4;
-    this.camera.position.lerp(new THREE.Vector3(camX, camY, camZ), dt * 3);
-    this.camera.lookAt(this.playerPos.x - 1.1, this.playerPos.y, this.playerPos.z - 2.6);
+    // Heroic angled 3/4 preview camera — centered nicely in the open space window on portrait phones!
+    if (this.isPortrait) {
+      const camX = Math.sin(this.elapsed * 0.45) * 2.2;
+      const camY = 5.4 + Math.cos(this.elapsed * 0.45) * 0.5;
+      const camZ = 10.6;
+      this.camera.position.lerp(new THREE.Vector3(camX, camY, camZ), dt * 3);
+      // Look slightly downward in screen space so the ship sits in the upper-middle open gap above the mobile buttons
+      this.camera.lookAt(this.playerPos.x * 0.5, this.playerPos.y - 1.5, this.playerPos.z - 2.2);
+    } else {
+      const camX = -3.6 + Math.sin(this.elapsed * 0.38) * 2.2;
+      const camY = 4.6 + Math.cos(this.elapsed * 0.45) * 0.7;
+      const camZ = 9.4;
+      this.camera.position.lerp(new THREE.Vector3(camX, camY, camZ), dt * 3);
+      this.camera.lookAt(this.playerPos.x - 1.1, this.playerPos.y, this.playerPos.z - 2.6);
+    }
 
     // Occasional stylish preview pulse bolts
     this.previewFireTimer -= dt;
@@ -427,8 +444,14 @@ export class GameEngine {
     this.playerMesh.rotation.set(0.08, this.hangarOrbitAngle, Math.sin(this.elapsed * 0.9) * 0.06);
     this._animateThrusters(0.95);
 
-    this.camera.position.lerp(new THREE.Vector3(0, 3.2, 8.2), dt * 5);
-    this.camera.lookAt(0, 0.1, 0);
+    if (this.isPortrait) {
+      // Frame the ship neatly in the upper showcase window on portrait phones!
+      this.camera.position.lerp(new THREE.Vector3(0, 3.8, 9.8), dt * 5);
+      this.camera.lookAt(0, -1.65, 0);
+    } else {
+      this.camera.position.lerp(new THREE.Vector3(0, 3.2, 8.2), dt * 5);
+      this.camera.lookAt(0, 0.1, 0);
+    }
   }
 
   _updatePlaying(dt) {
@@ -441,10 +464,12 @@ export class GameEngine {
     let vz = move.z * this.moveSpeed;
 
     if (this.input.pointerActive || (this.settings?.mouseAimMove && move.x === 0 && move.z === 0)) {
+      // Offset touch Y slightly upward so the player's finger never covers their own ship!
+      const touchOffsetZ = this.input.pointerActive ? -3.4 : 0;
       const targetX = THREE.MathUtils.clamp(this.input.pointerNdcX * 21, BOUNDS.minX, BOUNDS.maxX);
-      const targetZ = THREE.MathUtils.clamp(this.input.pointerNdcY * 17, BOUNDS.minZ, BOUNDS.maxZ);
-      vx = THREE.MathUtils.clamp((targetX - this.playerPos.x) * 8.5, -this.moveSpeed * 1.2, this.moveSpeed * 1.2);
-      vz = THREE.MathUtils.clamp((targetZ - this.playerPos.z) * 8.5, -this.moveSpeed * 1.2, this.moveSpeed * 1.2);
+      const targetZ = THREE.MathUtils.clamp(this.input.pointerNdcY * 18 + touchOffsetZ, BOUNDS.minZ, BOUNDS.maxZ);
+      vx = THREE.MathUtils.clamp((targetX - this.playerPos.x) * 9.0, -this.moveSpeed * 1.25, this.moveSpeed * 1.25);
+      vz = THREE.MathUtils.clamp((targetZ - this.playerPos.z) * 9.0, -this.moveSpeed * 1.25, this.moveSpeed * 1.25);
     }
 
     this.playerVel.x = THREE.MathUtils.lerp(this.playerVel.x, vx, Math.min(1, dt * 14));
@@ -547,13 +572,13 @@ export class GameEngine {
     // 7. Pickups Update
     this._updatePickups(dt);
 
-    // 8. Dynamic 3D Combat Camera + Shake
+    // 8. Dynamic 3D Combat Camera + Shake (pull back slightly on portrait phones so full battlefield fits!)
     const shake = this.vfx.getShakeOffset(dt, this.settings?.screenShake !== false);
-    const desiredCamX = this.playerPos.x * 0.24 + shake.x;
-    const desiredCamY = 33.5 + shake.y;
-    const desiredCamZ = 27.5 + this.playerPos.z * 0.12;
+    const desiredCamX = this.playerPos.x * (this.isPortrait ? 0.34 : 0.24) + shake.x;
+    const desiredCamY = (this.isPortrait ? 43.5 : 33.5) + shake.y;
+    const desiredCamZ = (this.isPortrait ? 33.0 : 27.5) + this.playerPos.z * 0.12;
     this.camera.position.lerp(new THREE.Vector3(desiredCamX, desiredCamY, desiredCamZ), Math.min(1, dt * 8));
-    this.camera.lookAt(this.playerPos.x * 0.14, 0, -5.5);
+    this.camera.lookAt(this.playerPos.x * (this.isPortrait ? 0.2 : 0.14), 0, -5.5);
 
     // 9. Victory Delay Check
     if (this.victoryDelayTimer > 0) {
