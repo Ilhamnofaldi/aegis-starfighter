@@ -23,6 +23,7 @@ const DEFAULT_SAVE = {
     sfxVolume: 0.85,
     bgmVolume: 0.55,
     graphics: 'high',
+    cameraMode: 'tactical',
     screenShake: true,
     autoFire: false,
     mouseAimMove: false

@@ -42,6 +42,29 @@ function loft(stations, sides = 16, canopy = false) {
   return g;
 }
 
+// Four separate strips keep the ridge and rolled-under lip hard along each armor panel.
+function strake(side, rows) {
+  const positions = [], indices = [];
+  for (let edge = 0; edge < 4; edge++) {
+    const strip = positions.length / 3;
+    for (let i = 0; i < rows.length; i++) {
+      const [z, ix, iy, cx, cy, ox, oy] = rows[i];
+      const section = [[ix,iy], [cx,cy], [ox,oy], [cx,Math.min(iy,oy) - Math.min(.10,(ox-ix)*.2)]];
+      const [ax, ay] = section[edge], [bx, by] = section[(edge + 1) % 4];
+      positions.push(side*ax,ay,z,side*bx,by,z);
+      if (i === 0) continue;
+      const a = strip + (i - 1) * 2, b = a + 1, c = a + 2, d = a + 3;
+      if (side > 0) indices.push(a,c,b,b,c,d);
+      else indices.push(a,b,c,b,d,c);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  g.setIndex(indices);
+  g.computeVertexNormals();
+  return g;
+}
+
 function ellipsoid(x, y, z, w, h, d) {
   return new THREE.SphereGeometry(1, 12, 7).scale(w, h, d).translate(x, y, z);
 }
@@ -64,22 +87,23 @@ export function buildLuminaMesh() {
   ship.name = 'LUMINA VEIL GT';
   ship.scale.setScalar(0.85);
 
-  const lacquer = new THREE.MeshPhysicalMaterial({ vertexColors: true, metalness: 0.38, roughness: 0.29, clearcoat: 0.85, clearcoatRoughness: 0.19 });
-  // Long, opposing light cards pick out the coachwork even in sectors with no environment map.
+  const lacquer = new THREE.MeshPhysicalMaterial({ vertexColors: true, metalness: 0.60, roughness: 0.24, clearcoat: 0.88, clearcoatRoughness: 0.17 });
+  // Bright reflection bands define the polished facets without a sector-wide environment map.
   lacquer.onBeforeCompile = shader => {
     shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
       vec3 reflected = reflect(-normalize(vViewPosition), normal);
-      float card = 1.0 - smoothstep(0.015, 0.17, abs(reflected.y + 0.16 * reflected.x - 0.46));
-      float edge = 1.0 - smoothstep(0.015, 0.10, abs(reflected.y - 0.21 * reflected.x + 0.13));
-      outgoingLight += card * vec3(0.59, 0.63, 0.79) + edge * vec3(0.15, 0.24, 0.49);
+      float card = 1.0 - smoothstep(0.025, 0.22, abs(reflected.y + 0.32 * reflected.x - 0.45));
+      float edge = 1.0 - smoothstep(0.012, 0.084, abs(reflected.y - 0.28 * reflected.x + 0.10));
+      vec3 clearcoatTint = mix(vec3(0.30, 0.42, 0.71), diffuseColor.rgb, 0.62);
+      outgoingLight += card * clearcoatTint * vec3(0.82, 0.88, 1.15) + edge * vec3(0.18, 0.34, 0.78);
       #include <opaque_fragment>
     `);
   };
   const alloy = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.55, roughness: 0.37 });
   const satin = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.08, roughness: 0.62 });
   const lamps = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
-  const pearl = 0xf1eff0, frost = 0xbacbd8, graphite = 0x192538, carbon = 0x091321;
-  const blue = 0x2768ff, ice = 0x92f4ff, skin = 0xffc8ae, hair = 0x211926;
+  const pearl = 0xdfe7ff, frost = 0xa2b4db, graphite = 0x202a44, carbon = 0x090e1e;
+  const blue = 0x2375ff, ice = 0x9cefff, skin = 0xffc8ae, hair = 0x211926;
   const batches = new Map();
   function plate(mat, color, geo) {
     if (!batches.has(mat)) batches.set(mat, []);
@@ -92,22 +116,24 @@ export function buildLuminaMesh() {
     return mesh;
   }
 
-  // A low carbon tub, a separate crowned bonnet and an exposed lower splitter.
+  // The narrow, pointed carbon keel leaves cutouts between the body and rear pods.
+  plate(alloy, carbon, loft([
+    [-4.29,0,.018,-.24,.025,.025], [-3.73,0,.38,-.20,.17,.12], [-2.96,0,.66,-.16,.31,.22],
+    [-2.02,0,.82,-.125,.37,.31], [-.99,0,.86,-.10,.36,.36], [.10,0,.80,-.08,.39,.40],
+    [1.32,0,.78,-.065,.44,.45], [2.26,0,.64,-.08,.55,.48], [3.01,0,.38,-.12,.46,.42],
+    [3.45,0,.20,-.12,.30,.27], [3.54,0,.046,-.12,.078,.094]
+  ], 20));
   plate(alloy, graphite, loft([
-    [-4.04,0,.035,-.21,.028,.025], [-3.37,0,.74,-.19,.14,.13], [-2.48,0,1.24,-.15,.21,.26],
-    [-1.45,0,1.42,-.12,.27,.34], [-.40,0,1.17,-.09,.26,.34], [.66,0,1.01,-.05,.24,.32],
-    [1.60,0,1.12,.01,.29,.34], [2.47,0,1.04,.11,.38,.31], [3.09,0,.64,.24,.24,.18], [3.30,0,.04,.33,.03,.03]
-  ]));
-  const bonnet = [
-    [-4.13,0,.018,-.17,.023,.025], [-3.65,0,.48,-.14,.14,.08], [-3.13,0,.81,-.09,.22,.095],
-    [-2.62,0,.93,-.045,.27,.10], [-2.14,0,.87,.01,.27,.11], [-1.80,0,.64,.055,.22,.09], [-1.51,0,.13,.10,.10,.045]
-  ];
-  plate(lacquer, pearl, loft(bonnet, 24));
+    [-4.20,0,.012,-.24,.018,.02], [-3.37,0,.36,-.26,.055,.077], [-2.14,0,.54,-.41,.12,.12],
+    [-.30,0,.57,-.45,.18,.12], [1.34,0,.53,-.52,.16,.13], [2.64,0,.36,-.57,.14,.08],
+    [3.41,0,.22,-.29,.20,.14], [3.53,0,.025,-.18,.031,.041]
+  ], 12));
 
   const glazing = [
-    [-2.04,0,.035,.224,.023,.025], [-1.65,0,.36,.24,.23,.06], [-1.04,0,.58,.27,.55,.10],
-    [-.19,0,.72,.32,.91,.11], [.61,0,.77,.38,1.14,.12], [1.13,0,.71,.46,1.14,.12],
-    [1.70,0,.54,.55,.86,.12], [2.10,0,.31,.61,.47,.10], [2.35,0,.035,.67,.04,.025]
+    [-3.51,0,.025,.023,.021,.025], [-2.94,0,.21,.12,.20,.095], [-2.21,0,.45,.23,.43,.15],
+    [-1.39,0,.65,.30,.65,.20], [-.54,0,.75,.34,.93,.22], [.24,0,.81,.37,1.25,.23],
+    [.86,0,.80,.42,1.34,.23], [1.43,0,.70,.49,1.18,.22], [1.91,0,.54,.53,.87,.19],
+    [2.33,0,.32,.56,.50,.17], [2.67,0,.036,.55,.043,.16]
   ];
   // The opaque cockpit floor stops at the sill, never at the glass crown.
   plate(satin, carbon, loft(glazing.map(([z,x,w,y,,bottom]) => [z,x,w,y,.016,bottom]), 16));
@@ -124,10 +150,13 @@ export function buildLuminaMesh() {
     fragmentShader: `varying vec3 vEye, vSurface;
       void main() {
         vec3 n = normalize(vSurface), eye = normalize(vEye);
-        float rim = pow(1.0 - clamp(dot(n, eye), 0.0, 1.0), 2.5);
+        float rim = pow(1.0 - clamp(dot(n, eye), 0.0, 1.0), 2.25);
         vec3 r = reflect(-eye, n);
-        float ribbon = (1.0 - smoothstep(0.015, 0.11, abs(r.x + 0.28*r.z - 0.52))) * smoothstep(-0.1, 0.5, r.y);
-        gl_FragColor = vec4(mix(vec3(0.05, 0.17, 0.25), vec3(0.52, 0.82, 1.0), max(rim, ribbon)), 0.085 + 0.38*rim + 0.24*ribbon);
+        float band = 1.0 - smoothstep(0.012, 0.095, abs(r.y - 0.45 + 0.26*r.x));
+        float glint = 1.0 - smoothstep(0.007, 0.040, abs(r.y - 0.64 + 0.25*r.x));
+        vec3 glass = mix(vec3(0.035, 0.065, 0.19), vec3(0.08, 0.33, 0.95), max(rim, band));
+        glass = mix(glass, vec3(0.70, 0.86, 1.0), max(glint, rim*rim));
+        gl_FragColor = vec4(glass, min(0.79, 0.10 + 0.47*rim + 0.26*band + 0.36*glint));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`
@@ -137,59 +166,128 @@ export function buildLuminaMesh() {
   for (const s of [-1, 1]) {
     const flank = rows => rows.map(([z,x,w,y,h,b]) => [z,s*x,w,y,h,b]);
     const seam = (points, radius, mat, color) => plate(mat, color, piping(points.map(([x,y,z]) => [s*x,y,z]), radius));
+    const shell = (color, rows) => plate(lacquer, color, strake(s, rows));
 
-    plate(alloy, 0x687b92, loft(flank([
-      [-3.91,.18,.03,-.23,.024,.025], [-3.38,.59,.18,-.19,.07,.075], [-2.53,1.06,.26,-.125,.14,.15],
-      [-1.62,1.17,.24,-.05,.17,.24], [-.64,1.18,.20,-.10,.12,.19], [.32,.98,.14,-.14,.10,.14],
-      [1.24,1.01,.16,-.08,.15,.13], [2.23,1.04,.21,.085,.19,.13], [2.91,.80,.035,.26,.04,.03]
-    ])));
-    plate(lacquer, pearl, loft(flank([
-      [-3.81,.27,.025,-.12,.024,.021], [-3.27,.70,.17,-.04,.10,.085], [-2.57,1.09,.25,.11,.22,.13],
-      [-1.77,1.24,.28,.31,.27,.16], [-1.17,1.25,.28,.34,.23,.14], [-.59,1.12,.21,.29,.15,.12],
-      [-.01,.94,.13,.26,.09,.07], [.50,.82,.024,.29,.025,.025]
-    ])));
-    // Rising rear shoulders sweep around the seat instead of projecting as wings.
-    plate(lacquer, pearl, loft(flank([
-      [-1.06,.77,.023,.18,.024,.024], [-.55,.87,.15,.18,.12,.12], [.23,.91,.23,.25,.19,.17],
-      [.97,.99,.29,.36,.29,.20], [1.68,.98,.34,.47,.38,.23], [2.27,.86,.32,.62,.34,.22],
-      [2.83,.65,.24,.67,.22,.18], [3.30,.45,.025,.65,.035,.03]
-    ])));
-    // Recessed swept DRLs, rocker light and black/chrome glass seal.
-    const drl = [[.48,-.076,-3.52],[.73,.042,-3.23],[.96,.16,-2.88],[1.17,.29,-2.53]];
-    seam(drl, .047, alloy, carbon);
-    seam(drl.map(([x,y,z]) => [x+.010,y+.029,z-.016]), .020, lamps, ice);
-    seam([[.40,-.22,-3.61],[.78,-.22,-3.15],[1.22,-.21,-2.47],[1.40,-.23,-1.85]], .026, lamps, blue);
-    seam([[1.35,-.28,-.85],[1.15,-.25,-.28],[1.05,-.24,.36],[1.16,-.20,1.01],[1.21,-.10,1.54]], .035, lamps, blue);
-    seam([[.94,.32,.08],[1.12,.41,.55],[1.23,.55,1.03],[1.26,.67,1.52]], .015, alloy, 0x697c94);
-    const gasket = glazing.map(([z,,w,y]) => [w,y,z]);
-    seam(gasket, .052, alloy, graphite);
-    seam(gasket.map(([x,y,z]) => [x+.020,y+.027,z]), .018, alloy, 0xcbd8e0);
-    plate(satin, 0x2d3b4c, loft(flank([
-      [-1.42,.36,.035,.28,.055,.045], [-.90,.45,.074,.32,.094,.07], [-.28,.52,.082,.36,.12,.08],
-      [.32,.54,.085,.42,.14,.09], [.90,.50,.096,.51,.17,.11], [1.40,.43,.068,.60,.16,.10], [1.65,.37,.027,.64,.06,.055]
-    ]), 12));
-    // A tapered crease and two inset extractor slots break up the broad bonnet.
-    const crease = bonnet.slice(1,6).map(([z,,w,y,h]) => [.56*w,y+.837*h,z]);
-    seam(crease, .013, alloy, 0x9eacb7);
-    for (let i = 0; i < 2; i++) {
-      const z = -2.50+i*.20, x = .65-i*.025, y = .159+i*.025;
-      plate(alloy, graphite, loft(flank([[z-.115,x-.109,.015,y-.008,.010,.012], [z,x,.046,y+.008,.016,.018], [z+.09,x+.052,.010,y,.009,.01]]), 10));
+    // Silver blades form the V-shaped prow and frame the apertures above and below.
+    shell(pearl, [
+      [-4.29,.014,-.231,.022,-.15,.045,-.21], [-3.76,.108,-.025,.245,.108,.49,-.06],
+      [-3.10,.21,.14,.45,.29,.84,.055], [-2.38,.41,.25,.735,.45,1.15,.24],
+      [-1.61,.55,.31,.874,.53,1.38,.34], [-.98,.66,.36,.94,.48,1.34,.31], [-.48,.76,.34,.79,.36,.82,.35]
+    ]);
+    shell(frost, [
+      [-4.25,.018,-.236,.033,-.224,.05,-.242], [-3.50,.27,-.27,.46,-.21,.64,-.29],
+      [-2.83,.43,-.32,.81,-.25,1.06,-.33], [-1.94,.60,-.32,1.04,-.24,1.38,-.29],
+      [-1.20,.72,-.28,1.11,-.12,1.40,-.14], [-.52,.86,-.16,1.03,-.06,1.15,-.11], [.05,.80,-.17,.82,-.15,.84,-.17]
+    ]);
+    seam([[.032,-.151,-4.19],[.112,.008,-3.90],[.232,.133,-3.60],[.342,.226,-3.29]], .027, lamps, 0xffb6c3);
+    seam([[.54,.328,-3.01],[.72,.418,-2.63],[.90,.485,-2.17],[1.00,.490,-1.84]], .022, lamps, ice);
+    seam([[.145,-.269,-4.03],[.48,-.35,-3.47],[.88,-.42,-2.87],[1.25,-.43,-2.13],[1.41,-.38,-1.46],[1.32,-.32,-.98]], .040, lamps, blue);
+    seam([[.153,-.292,-4.02],[.506,-.375,-3.47],[.903,-.445,-2.87],[1.27,-.455,-2.13],[1.43,-.404,-1.49]], .022, lamps, ice);
+
+    // The rear wheel wells are part of the fuselage, under a kicked-up, split tail.
+    plate(alloy, graphite, loft(flank([
+      [-.04,.74,.08,-.20,.10,.09], [.59,.81,.25,-.22,.32,.27], [1.30,.95,.43,-.20,.47,.42],
+      [2.13,1.03,.53,-.17,.60,.54], [2.78,1.06,.55,-.13,.53,.49], [3.11,1.06,.48,-.13,.44,.44]
+    ]), 20));
+    shell(pearl, [
+      [-.83,.69,.16,.74,.18,.81,.17], [-.13,.74,.285,.98,.40,1.20,.26],
+      [.73,.63,.41,1.04,.59,1.36,.32], [1.47,.53,.59,.91,.83,1.47,.54],
+      [2.10,.60,.58,1.08,.95,1.57,.49], [2.78,.78,.47,1.14,.73,1.60,.31],
+      [3.30,.84,.32,1.13,.58,1.49,.22], [3.58,1.16,.36,1.20,.39,1.29,.33]
+    ]);
+    shell(frost, [
+      [-.95,.74,-.29,.79,-.26,.81,-.29], [.08,.63,-.36,.92,-.15,1.19,-.22],
+      [.98,.65,-.40,1.16,-.27,1.46,-.34], [1.74,.73,-.52,1.26,-.51,1.58,-.42],
+      [2.54,.69,-.54,1.17,-.59,1.63,-.49], [3.05,.75,-.50,1.17,-.55,1.57,-.41],
+      [3.40,1.03,-.34,1.18,-.36,1.37,-.31]
+    ]);
+    seam([[.86,.36,.14],[1.04,.595,.76],[1.18,.733,1.50],[1.25,.808,2.10],[1.40,.644,2.58]], .021, lamps, ice);
+    seam([[.74,.56,1.38],[.78,.743,1.67],[.91,.823,2.04],[1.02,.801,2.42],[1.10,.719,2.71]], .014, alloy, graphite);
+    seam([[.92,.469,3.20],[1.11,.51,3.40],[1.26,.375,3.57]], .028, lamps, 0xff345f);
+    seam([[.99,-.49,1.19],[1.39,-.61,1.67],[1.59,-.72,2.37],[1.49,-.66,2.99],[1.24,-.50,3.39]], .054, lamps, blue);
+    seam([[1.17,-.55,1.42],[1.43,-.626,1.77],[1.615,-.731,2.37],[1.51,-.67,2.97],[1.28,-.53,3.31]], .022, lamps, ice);
+
+    // Panel breaks and the exposed carbon undertray read from the top and bottom views.
+    shell(0x65769d, [
+      [-1.18,.75,-.07,.83,-.015,.91,-.10], [-.46,.72,-.15,.98,-.03,1.18,-.13],
+      [.26,.74,-.19,1.04,-.05,1.27,-.20], [.80,.785,-.18,.96,-.13,1.08,-.18], [1.07,.85,-.20,.88,-.19,.92,-.22]
+    ]);
+    for (let i = 0; i < 5; i++) {
+      const z = -0.88 + .255*i, x = .63 + .044*i;
+      plate(alloy, 0x344763, new THREE.BoxGeometry(.33,.08,.12).rotateY(-s*.46).translate(s*x,-.451,z));
+      seam([[x+.02,-.50,z-.035],[x+.16,-.48,z+.031]], .011, lamps, i % 2 ? 0x6248ff : blue);
     }
+    plate(alloy, 0x303e58, strake(-s, [
+      [-3.47,.045,.300,.08,.348,.11,.30], [-2.60,.15,.421,.30,.51,.53,.41],
+      [-1.90,.17,.483,.35,.548,.59,.45], [-1.04,.22,.51,.43,.566,.60,.48],
+      [.14,.23,.52,.46,.605,.66,.51], [1.23,.31,.54,.49,.650,.67,.52],
+      [1.98,.28,.55,.43,.649,.56,.51], [2.59,.20,.515,.27,.55,.32,.49]
+    ]).rotateZ(Math.PI));
+    seam([[.17,-.50,-2.30],[.204,-.588,-1.57],[.26,-.614,-.79],[.31,-.654,.67],[.348,-.694,1.42]], .015, lamps, 0x1857c8);
+    const gasket = glazing.map(([z,,w,y]) => [w,y,z]);
+    seam(gasket, .044, alloy, graphite);
+    seam(gasket.map(([x,y,z]) => [x+.012,y+.017,z]), .013, lamps, 0x74adf5);
   }
 
-  // A small teal chevron on the crown rather than a printed texture or decal.
-  plate(alloy, graphite, piping([[-.084,.073,-3.34],[0,.052,-3.46],[.084,.073,-3.34]], .019, 6));
-  plate(lamps, ice, piping([[-.060,.080,-3.34],[0,.064,-3.42],[.060,.080,-3.34]], .009, 6));
-
-  plate(lacquer, frost, loft([
-    [1.98,0,.075,.56,.08,.06], [2.31,0,.49,.50,.20,.09], [2.75,0,.72,.49,.19,.12],
-    [3.11,0,.59,.49,.12,.14], [3.31,0,.15,.49,.045,.06]
+  plate(alloy, 0x414f72, loft([
+    [1.75,0,.12,.56,.04,.08], [2.26,0,.39,.47,.17,.16], [2.75,0,.38,.35,.21,.16],
+    [3.25,0,.30,.24,.17,.13], [3.55,0,.095,.17,.055,.035]
   ]));
-  for (let i = 0; i < 4; i++) {
-    const z = 2.43 + i*.16, w = .31 + .05*Math.sin(i);
-    plate(alloy, carbon, piping([[-w,.649-i*.019,z-.05],[0,.715-i*.022,z],[w,.649-i*.019,z-.05]], .028, 9));
+  plate(lamps, 0xff436c, piping([[-.20,.36,3.30],[0,.31,3.45],[.20,.36,3.30]], .021, 9));
+  plate(alloy, graphite, ellipsoid(0,-.12,3.395,.171,.232,.181));
+  plate(lamps, blue, new THREE.TorusGeometry(.110,.024,7,24).scale(.85,1.08,1).translate(0,-.123,3.575));
+  plate(lamps, ice, ellipsoid(0,-.123,3.561,.055,.068,.044));
+  plate(lamps, blue, piping([[0,-.24,3.544],[0,-.292,3.519],[0,-.338,3.456]], .013, 8));
+  plate(alloy, carbon, piping([[0,-.504,-2.8],[0,-.582,-2.1],[0,-.603,-1.36],[0,-.596,-.64]], .071));
+  plate(lamps, blue, piping([[0,-.581,-2.77],[0,-.647,-2.1],[0,-.679,-1.36],[0,-.67,-.65]], .034));
+  plate(lamps, ice, piping([[0,-.658,-2.14],[0,-.691,-1.38],[0,-.681,-.86]], .015, 9));
+
+  const rotorParts = [];
+  for (let i = 0; i < 13; i++) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([
+      .22,-.033,-.070, .68,.095,-.064, .80,.257,-.016, .65,.260,-.043, .33,.083,-.090
+    ], 3));
+    g.setIndex([0,1,4, 1,2,3, 1,3,4]);
+    g.computeVertexNormals();
+    rotorParts.push(tint(g.rotateZ(i*TAU/13), i % 4 === 0 ? 0x546e97 : 0x2b3c61));
   }
-  plate(lamps, ice, piping([[-.68,.51,3.08],[-.44,.47,3.22],[0,.45,3.29],[.44,.47,3.22],[.68,.51,3.08]], .025));
+  const rotorGeometry = mergeGeometries(rotorParts);
+  const rotors = [];
+  function inductionUnit(name, at, normal, scale) {
+    const pivot = new THREE.Group();
+    pivot.position.set(...at);
+    pivot.quaternion.setFromUnitVectors(vec(0,0,1), vec(...normal).normalize());
+    pivot.scale.set(...scale);
+    pivot.updateMatrix();
+    const fit = g => g.applyMatrix4(pivot.matrix);
+    const rim = (r, gauge, z, arc = TAU, angle = 0) =>
+      fit(new THREE.TorusGeometry(r,gauge,6,Math.max(6,Math.ceil(40*arc/TAU)),arc).rotateZ(angle).translate(0,0,z));
+    const profile = [[0,-.28],[.63,-.28],[.92,-.22],[1.01,-.052],[1.0,.041],
+      [.91,.12],[.82,.11],[.76,.044],[.63,-.10],[.27,-.165],[0,-.16]];
+    plate(alloy, carbon, fit(new THREE.LatheGeometry(profile.map(([r,z]) => new THREE.Vector2(r,z)), 36).rotateX(Math.PI/2)));
+    plate(alloy, 0x485b82, rim(.966,.047,.036));
+    plate(lamps, 0x1749bc, rim(.841,.032,.075));
+    for (let i = 0; i < 3; i++) {
+      const phase = .37 + i*TAU/3;
+      plate(lacquer, frost, rim(.979,.052,.034,1.16,phase+.23));
+      plate(lamps, i === 1 ? 0x7c60ff : ice, rim(.843,.024,.107,1.05,phase));
+      plate(lamps, blue, rim(.697,.016,-.023,.42,phase+.96));
+    }
+    plate(alloy, 0x556985, fit(ellipsoid(0,0,-.003,.246,.246,.155)));
+    plate(lamps, blue, rim(.211,.027,.138));
+    plate(lamps, ice, rim(.136,.021,.145,2.25,.35));
+    plate(alloy, carbon, fit(new THREE.BoxGeometry(1.47,.063,.045).translate(0,0,.105)));
+    for (const x of [-.51,.51]) {
+      plate(lamps, blue, fit(new THREE.BoxGeometry(.46,.042,.030).translate(x,0,.132)));
+      plate(lamps, ice, fit(new THREE.BoxGeometry(.29,.016,.021).translate(x,0,.150)));
+    }
+    const rotor = new THREE.Mesh(rotorGeometry, alloy);
+    rotor.name = name;
+    pivot.add(rotor);
+    ship.add(pivot);
+    rotors.push(rotor);
+  }
 
   // Crossed, tapered ribbons keep the hot core visible from above and from either flank.
   const ribbon = new THREE.PlaneGeometry(.94, 1, 1, 18).translate(0, .5, 0).rotateX(Math.PI / 2);
@@ -226,64 +324,16 @@ export function buildLuminaMesh() {
   });
   const jets = [];
   for (const s of [-1, 1]) {
-    plate(alloy, graphite, loft([
-      [2.18,s*.78,.16,.19,.19,.16], [2.65,s*.70,.28,.17,.23,.25],
-      [3.04,s*.62,.34,.16,.26,.28], [3.30,s*.59,.285,.16,.221,.24]
-    ]));
-    const x = s * .59, y = .16, z = 3.40;
-    const nozzle = [[.18,-.42],[.275,-.25],[.333,-.075],[.310,.025],
-      [.252,.034],[.223,-.024],[.173,-.16],[0,-.16]];
-    plate(alloy, 0x7e96b1, new THREE.LatheGeometry(nozzle.map(([r,d]) => new THREE.Vector2(r,d)), 24)
-      .rotateX(Math.PI/2).translate(x,y,z));
-    plate(lamps, blue, new THREE.TorusGeometry(.224,.027,6,24).translate(x,y,z-.006));
-    plate(lamps, ice, new THREE.TorusGeometry(.185,.016,5,24).translate(x,y,z-.079));
-    const jet = component(s < 0 ? 'Port nitro plume' : 'Starboard nitro plume', jetGeometry, nitro);
-    jet.position.set(x, y, z-.02);
-    jet.rotation.y = s*.055;
-    jet.rotation.x = .045;
+    const label = s < 0 ? 'Port' : 'Starboard';
+    inductionUnit(`${label} / prow intake`, [s*.896,-.045,-2.17], [s*.73,.24,-.64], [.84,.42,.59]);
+    inductionUnit(`${label} / side induction well`, [s*1.52,-.153,2.06], [s*.99,.07,.04], [.94,.52,.48]);
+    inductionUnit(`${label} / aft nitro chamber`, [s*1.06,-.13,3.14], [0,0,1], [.54,.51,.68]);
+    const jet = component(`${label} nitro plume`, jetGeometry, nitro);
+    jet.position.set(s*1.06, -.13, 3.247);
+    jet.rotation.y = s*.022;
+    jet.rotation.x = .032;
     jet.renderOrder = 1;
     jets.push(jet);
-  }
-
-  // Canted intake bells. The swept vanes sit inside the concave black dish, not on the rim.
-  const rotorParts = [];
-  for (let i = 0; i < 11; i++) {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute([
-      .19,-.04,-.065, .72,.09,-.023, .81,.24,-.017, .41,.17,-.042, .20,.065,-.050
-    ], 3));
-    g.setIndex([0,1,3, 1,2,3, 0,3,4]);
-    g.computeVertexNormals();
-    rotorParts.push(tint(g.rotateZ(i*TAU/11), i % 4 === 0 ? 0x7797b9 : 0x455872));
-  }
-  const rotorGeometry = mergeGeometries(rotorParts);
-  const rotors = [];
-  for (const s of [-1,1]) {
-    for (const front of [true,false]) {
-      const r = front ? .70 : .51;
-      const pivot = new THREE.Group();
-      pivot.position.set(s*(front ? 1.55 : 1.28), front ? -.037 : .17, front ? -1.53 : 1.68);
-      pivot.quaternion.setFromUnitVectors(vec(0,0,1), vec(s*.91,.39,front ? -.22 : .15).normalize());
-      pivot.scale.setScalar(r);
-      pivot.updateMatrix();
-      const fit = g => g.applyMatrix4(pivot.matrix);
-      const profile = [[.02,-.39],[.77,-.38],[.97,-.18],[1,0],[.97,.085],[.86,.10],[.79,.011],[.55,-.10],[.22,-.15],[.015,-.15]];
-      plate(alloy, carbon, fit(new THREE.LatheGeometry(profile.map(([x,y]) => new THREE.Vector2(x,y)), 36).rotateX(Math.PI/2)));
-      const rim = (radius, gauge, z, arc = TAU, angle = 0) => {
-        const segments = Math.max(5, Math.ceil((radius > .4 ? 36 : 18) * arc / TAU));
-        return fit(new THREE.TorusGeometry(radius,gauge,5,segments,arc).rotateZ(angle).translate(0,0,z));
-      };
-      plate(lacquer, frost, rim(.982,.039,.012));
-      plate(lamps, blue, rim(.885,.061,.10));
-      for (let i = 0; i < 3; i++) plate(lamps, ice, rim(.888,.019,.153,1.23,i*TAU/3+.22));
-      plate(alloy, 0xa0b0c2, fit(ellipsoid(0,0,-.007,.215,.215,.098)));
-      plate(lamps, blue, rim(.134,.023,.069));
-      const rotor = new THREE.Mesh(rotorGeometry, alloy);
-      rotor.name = front ? 'Fore induction rotor' : 'Aft induction rotor';
-      pivot.add(rotor);
-      ship.add(pivot);
-      rotors.push(rotor);
-    }
   }
 
   // Reclined bucket seat, Lyra's suit and hands on a compact open yoke.
@@ -369,17 +419,22 @@ export function buildLuminaMesh() {
   glyphs.push(new THREE.BoxGeometry(.07,.011,.009), new THREE.BoxGeometry(.011,.063,.009));
   const hudLight = new THREE.MeshBasicMaterial({color: 0x76f6ff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false});
   const hud = component('Lyra / projected flight director',mergeGeometries(glyphs),hudLight);
-  hud.position.set(0,.70,-.33);
-  hud.rotation.x = -.62;
+  hud.position.set(0,.68,-.69);
+  hud.rotation.x = -.75;
   hud.renderOrder = 1;
 
   const wash = new THREE.BufferGeometry();
   const pos = [], colors = [], faces = [];
-  for (let i = 0; i < 40; i++) {
-    const a = TAU*i/40, j = i*2, k = (j+2)%80;
-    pos.push(1.04*Math.cos(a),-.42,2.62*Math.sin(a),1.76*Math.cos(a),-.46,3.20*Math.sin(a));
-    colors.push(.004,.12,.68,0,0,0);
-    faces.push(j,j+1,k,k,j+1,k+1);
+  // Give the fore splitter and each aft pod its own pool of reflected blue light.
+  for (const [x,y,z,w,d] of [[0,-.47,-2.47,1.26,1.43], [-1.06,-.76,2.26,.56,1.02], [1.06,-.76,2.26,.56,1.02]]) {
+    const offset = pos.length / 3;
+    for (let i = 0; i < 28; i++) {
+      const a = TAU * i / 28, j = offset + i*2, k = offset + ((i+1)%28)*2;
+      const dx = Math.cos(a)*w, dz = Math.sin(a)*d;
+      pos.push(x+.72*dx,y,z+.77*dz,x+1.37*dx,y-.045,z+1.28*dz);
+      colors.push(.004,.11,.70,0,0,0);
+      faces.push(j,j+1,k,k,j+1,k+1);
+    }
   }
   wash.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
   wash.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
@@ -407,13 +462,13 @@ export function buildLuminaMesh() {
     turbinePhase += dt*(1.2+5.6*throttle);
     lastElapsed = elapsed;
     for (let i = 0; i < rotors.length; i++) {
-      rotors[i].rotation.z = (i < 2 ? 1 : -1)*(i%2 ? 1.22 : 1)*turbinePhase;
+      rotors[i].rotation.z = Math.sign(rotors[i].parent.position.x)*(1+(i%3)*.17)*turbinePhase;
     }
     ponytail.rotation.y = .08*scan + (ultActive ? .075*Math.sin(elapsed*6.8) : 0);
     ponytail.rotation.x = .032*Math.cos(elapsed*2.1) - (ultActive ? .12 : 0);
-    hud.position.y = .70+.018*scan+(ultActive ? .056 : 0);
+    hud.position.y = .68+.018*scan+(ultActive ? .056 : 0);
     hud.rotation.z = .075*scan;
-    hud.scale.setScalar(ultActive ? 1.23 : 1);
+    hud.scale.setScalar(ultActive ? 1.56 : 1.28);
     hudLight.opacity = .62+.18*pulse+(ultActive ? .18 : 0);
     underglow.opacity = (ultActive ? .65 : .26)+.10*pulse;
   };

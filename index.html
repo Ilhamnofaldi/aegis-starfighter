@@ -171,6 +171,14 @@
               </select>
             </div>
 
+            <label class="setting-row inline">
+              <span>Combat Camera</span>
+              <select id="opt-camera" class="sci-select">
+                <option value="tactical">Tactical (Top View)</option>
+                <option value="chase">Chase (Rear View)</option>
+              </select>
+            </label>
+
             <label class="setting-row inline toggle-row">
               <span>Auto-Fire Weapons</span>
               <input id="opt-autofire" type="checkbox" />
@@ -227,7 +235,10 @@
             <div class="score-label">SCORE</div>
             <div id="hud-score" class="score-value">000,000</div>
             <div id="hud-combo" class="combo-badge hidden">x2 COMBO</div>
-            <button id="btn-hud-pause" class="btn btn-ghost btn-xs">❚❚ PAUSE</button>
+            <div class="hud-flight-controls">
+              <button id="btn-hud-camera" type="button" class="btn btn-ghost btn-xs" aria-label="Chase camera" aria-pressed="false" aria-keyshortcuts="C" title="Camera View [C]">VIEW</button>
+              <button id="btn-hud-pause" class="btn btn-ghost btn-xs">❚❚ PAUSE</button>
+            </div>
           </div>
         </div>
 

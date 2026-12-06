@@ -37,6 +37,9 @@ export class GameEngine {
     );
     this.camera.position.set(0, 32, 28);
     this.camera.lookAt(0, 0, -5);
+    this.cameraMode = 'tactical';
+    this.combatCameraTarget = new THREE.Vector3();
+    this.chaseDrag = null;
 
     this.renderer = new THREE.WebGLRenderer({
       canvas: this.canvas,
@@ -68,6 +71,7 @@ export class GameEngine {
     this.weapons = new WeaponSystem(this.scene, this.sound, this.vfx);
     this.enemies = new EnemyManager(this.scene, this.sound, this.vfx);
     this.input = new InputManager(this.canvas);
+    this.input.cameraCallback = () => this.callbacks.onToggleCamera?.();
     this.input.pauseCallback = () => {
       if (this.mode === 'playing') {
         this.pause();
@@ -173,11 +177,13 @@ export class GameEngine {
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
     if (this.mode === 'hangar') this.hangarViewWidth = this.hangarViewport.clientWidth;
+    if (this.mode === 'playing' || this.mode === 'paused') this._updateCombatCamera(0, true);
   }
 
   applySettings(settings) {
     if (!settings) return;
     this.settings = settings;
+    this.setCombatCamera(settings.cameraMode);
     const pr =
       settings.graphics === 'low'
         ? 1
@@ -186,6 +192,50 @@ export class GameEngine {
           : Math.min(window.devicePixelRatio || 1, 2);
     this.renderer.setPixelRatio(pr);
     this.vfx.setGraphicsQuality(settings.graphics);
+  }
+
+  setCombatCamera(mode) {
+    const next = mode === 'chase' ? 'chase' : 'tactical';
+    if (this.cameraMode === next) return;
+    this.cameraMode = next;
+    if (this.input.pointerActive) this._anchorCameraDrag(this.input.pointerNdcX, this.input.pointerNdcY);
+    if (this.mode === 'playing' || this.mode === 'paused') this._updateCombatCamera(0, true);
+  }
+
+  _anchorCameraDrag(ndcX, ndcY) {
+    this.chaseDrag = {
+      gesture: this.input.touchGesture,
+      x: this.playerPos.x,
+      z: this.playerPos.z,
+      ndcX,
+      ndcY
+    };
+  }
+
+  _updateCombatCamera(dt, snap = false) {
+    const { x, z } = this.playerPos;
+    const chase = this.cameraMode === 'chase';
+    const shake = snap ? { x: 0, y: 0 } : this.vfx.getShakeOffset(dt, this.settings?.screenShake !== false);
+    const target = this.combatCameraTarget;
+
+    if (chase) {
+      const tanFov = Math.tan(THREE.MathUtils.degToRad(this.camera.fov * 0.5));
+      const distance = Math.max(16.5, 7.8 / (tanFov * this.camera.aspect));
+      const height = distance * (this.isPortrait ? 0.79 : 0.58);
+      target.set(x * 0.86 + shake.x * 0.42, height + shake.y * 0.45, z + distance);
+      this.camera.position.lerp(target, snap ? 1 : 1 - Math.exp(-12 * dt));
+
+      // Keep the stern in the lower third of the frame and the enemy lane ahead of it.
+      const pitch = Math.atan2(height, distance) - Math.atan(tanFov * 0.35);
+      const lookAhead = height / Math.tan(pitch);
+      this.camera.lookAt(this.camera.position.x * 0.92, this.camera.position.y - height, this.camera.position.z - lookAhead);
+    } else {
+      target.set(x * (this.isPortrait ? 0.34 : 0.24) + shake.x,
+        (this.isPortrait ? 43.5 : 33.5) + shake.y, (this.isPortrait ? 33.0 : 27.5) + z * 0.12);
+      this.camera.position.lerp(target, snap ? 1 : Math.min(1, dt * 8));
+      this.camera.lookAt(x * (this.isPortrait ? 0.2 : 0.14), 0, -5.5);
+    }
+    this.camera.updateMatrixWorld();
   }
 
   _spawnPlayerMesh(shipId) {
@@ -265,6 +315,7 @@ export class GameEngine {
     this.waveTimer = this.currentSector.waves[0]?.delay || 1.2;
 
     this.mode = 'playing';
+    this._updateCombatCamera(0, true);
     this.sound.init();
     this.sound.setBGMMode('combat');
     this._emitHud(true);
@@ -294,6 +345,7 @@ export class GameEngine {
     this.waveTimer = 1.0;
 
     this.mode = 'playing';
+    this._updateCombatCamera(0, true);
     this.sound.init();
     this.sound.setBGMMode('combat');
     this._emitHud(true);
@@ -308,6 +360,7 @@ export class GameEngine {
     this._clearPickups();
     this.vfx.clearEffects();
     this.input.reset();
+    this.chaseDrag = null;
 
     this.shipDef = getShipById(saveData.selectedShipId);
     const up = saveData.upgrades || {};
@@ -545,7 +598,7 @@ export class GameEngine {
     if (this.shipDef.id === 'lumina') {
       // Keep Lyra and the near induction rim in view instead of following the exhaust.
       const angle = 0.76 + Math.sin(this.elapsed * 0.32) * 0.14;
-      const radius = this.isPortrait ? Math.max(8.4, 4.2 / this.camera.aspect) : 9.1;
+      const radius = this.isPortrait ? Math.max(8.4, 4.5 / this.camera.aspect) : 9.1;
       this.camera.position.set(targetX - Math.sin(angle) * radius, targetY + 3.6, targetZ - Math.cos(angle) * radius);
       this.camera.lookAt(targetX, targetY + 0.25, targetZ);
       this.camera.rotateX(this.isPortrait ? -0.19 : -0.06);
@@ -613,10 +666,20 @@ export class GameEngine {
     let vz = move.z * this.moveSpeed;
 
     if (this.input.pointerActive || (this.settings?.mouseAimMove && move.x === 0 && move.z === 0)) {
-      // Offset touch Y slightly upward so the player's finger never covers their own ship!
-      const touchOffsetZ = this.input.pointerActive ? -3.4 : 0;
-      const targetX = THREE.MathUtils.clamp(this.input.pointerNdcX * 21, BOUNDS.minX, BOUNDS.maxX);
-      const targetZ = THREE.MathUtils.clamp(this.input.pointerNdcY * 18 + touchOffsetZ, BOUNDS.minZ, BOUNDS.maxZ);
+      const touch = this.input.pointerActive;
+      const { pointerNdcX, pointerNdcY, touchGesture } = this.input;
+      let targetX = pointerNdcX * 21;
+      let targetZ = pointerNdcY * 18 - (touch ? 3.4 : 0);
+      // A fixed drag origin prevents the moving chase camera from causing touch drift.
+      // Retain relative steering until liftoff if the view is toggled mid-gesture.
+      if (touch && (this.cameraMode === 'chase' || this.chaseDrag?.gesture === touchGesture)) {
+        if (this.chaseDrag?.gesture !== touchGesture) this._anchorCameraDrag(this.input.touchStartNdcX, this.input.touchStartNdcY);
+        const drag = this.chaseDrag;
+        targetX = drag.x + (pointerNdcX - drag.ndcX) * 21;
+        targetZ = drag.z + (pointerNdcY - drag.ndcY) * 22;
+      }
+      targetX = THREE.MathUtils.clamp(targetX, BOUNDS.minX, BOUNDS.maxX);
+      targetZ = THREE.MathUtils.clamp(targetZ, BOUNDS.minZ, BOUNDS.maxZ);
       vx = THREE.MathUtils.clamp((targetX - this.playerPos.x) * 9.0, -this.moveSpeed * 1.25, this.moveSpeed * 1.25);
       vz = THREE.MathUtils.clamp((targetZ - this.playerPos.z) * 9.0, -this.moveSpeed * 1.25, this.moveSpeed * 1.25);
     }
@@ -639,6 +702,7 @@ export class GameEngine {
 
     const boostFlame = this.playerVel.z < -4 ? 1.55 : this.playerVel.z > 4 ? 0.65 : 1.05;
     this._animateThrusters(this.weapons.ultActive ? 1.9 : boostFlame, dt);
+    this._updateCombatCamera(dt);
 
     // Shield visual decay & invulnerability blink
     if (this.invulnTimer > 0) {
@@ -717,15 +781,7 @@ export class GameEngine {
     // 7. Pickups Update
     this._updatePickups(dt);
 
-    // 8. Dynamic 3D Combat Camera + Shake (pull back slightly on portrait phones so full battlefield fits!)
-    const shake = this.vfx.getShakeOffset(dt, this.settings?.screenShake !== false);
-    const desiredCamX = this.playerPos.x * (this.isPortrait ? 0.34 : 0.24) + shake.x;
-    const desiredCamY = (this.isPortrait ? 43.5 : 33.5) + shake.y;
-    const desiredCamZ = (this.isPortrait ? 33.0 : 27.5) + this.playerPos.z * 0.12;
-    this.camera.position.lerp(new THREE.Vector3(desiredCamX, desiredCamY, desiredCamZ), Math.min(1, dt * 8));
-    this.camera.lookAt(this.playerPos.x * (this.isPortrait ? 0.2 : 0.14), 0, -5.5);
-
-    // 9. Victory Delay Check
+    // 8. Victory Delay Check
     if (this.victoryDelayTimer > 0) {
       this.victoryDelayTimer -= dt;
       if (this.victoryDelayTimer <= 0) {
@@ -733,7 +789,7 @@ export class GameEngine {
       }
     }
 
-    // 10. Emit HUD state smoothly (~20Hz)
+    // 9. Emit HUD state smoothly (~20Hz)
     this.hudEmitTimer -= dt;
     if (this.hudEmitTimer <= 0) {
       this.hudEmitTimer = 0.05;

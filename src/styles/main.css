@@ -793,6 +793,11 @@ body {
   text-align: center;
 }
 
+#screen-settings .modal-card {
+  max-height: 90dvh;
+  overflow-y: auto;
+}
+
 .modal-card h2 {
   font-family: var(--font-display);
   font-size: 1.25rem;
@@ -1008,6 +1013,17 @@ body {
   align-items: flex-end;
   gap: 4px;
   pointer-events: auto;
+}
+
+.hud-flight-controls {
+  display: flex;
+  gap: 4px;
+}
+
+#btn-hud-camera[aria-pressed='true'] {
+  color: var(--cyan);
+  border-color: var(--cyan);
+  background: rgba(0, 200, 255, 0.14);
 }
 
 .score-label {
@@ -1896,7 +1912,8 @@ body {
     padding: 1px 6px;
   }
 
-  #btn-hud-pause {
+  #btn-hud-pause,
+  #btn-hud-camera {
     min-height: 36px;
     min-width: 44px;
     padding: 4px 10px;

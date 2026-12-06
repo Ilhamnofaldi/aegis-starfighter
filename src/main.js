@@ -136,27 +136,31 @@ const ui = new UIManager({
     engine.triggerUltimateFromUI();
   },
 
+  onToggleCamera: toggleCombatCamera,
+
   getSettings() {
     return saveData.settings;
   },
 
   onPreviewSettings(newSettings) {
     sound.applySettings(newSettings);
-    engine.applySettings(newSettings);
   },
 
   onSaveSettings(newSettings) {
     sound.playUI();
+    if (engine.cameraMode !== newSettings.cameraMode) ui.clearFloats();
     saveData.settings = { ...saveData.settings, ...newSettings };
     Storage.save(saveData);
     sound.applySettings(saveData.settings);
     engine.applySettings(saveData.settings);
+    ui.setCombatCamera(engine.cameraMode);
   },
 
   onResetSave() {
     saveData = Storage.reset();
     sound.applySettings(saveData.settings);
     engine.applySettings(saveData.settings);
+    ui.setCombatCamera(engine.cameraMode);
     ui.showScreen('title');
     ui.renderTitle(saveData);
     engine.enterPreview(saveData.selectedShipId, 1);
@@ -164,6 +168,7 @@ const ui = new UIManager({
 });
 
 const engine = new GameEngine(canvas, sound, {
+  onToggleCamera: toggleCombatCamera,
   onHudUpdate(data) {
     ui.updateHud(data);
   },
@@ -242,6 +247,17 @@ const engine = new GameEngine(canvas, sound, {
 });
 
 engine.applySettings(saveData.settings);
+ui.setCombatCamera(engine.cameraMode);
+
+function toggleCombatCamera() {
+  if (engine.mode !== 'playing') return;
+  const mode = engine.cameraMode === 'chase' ? 'tactical' : 'chase';
+  engine.setCombatCamera(mode);
+  ui.setCombatCamera(mode);
+  ui.clearFloats();
+  saveData.settings.cameraMode = mode;
+  Storage.save(saveData);
+}
 
 function startSector(sectorId) {
   activeEndlessMode = false;

@@ -82,6 +82,7 @@ export class UIManager {
     };
 
     bindInstantHudTap(document.getElementById('btn-hud-ult'), 180, () => this.handlers.onTriggerUlt());
+    bindInstantHudTap(document.getElementById('btn-hud-camera'), 220, () => this.handlers.onToggleCamera());
     bindInstantHudTap(document.getElementById('btn-hud-pause'), 220, () => this.handlers.onPauseToggle(), false);
 
     // Pause
@@ -309,10 +310,12 @@ export class UIManager {
     document.getElementById('opt-bgm').value = Math.round(s.bgmVolume * 100);
     document.getElementById('val-bgm').textContent = `${Math.round(s.bgmVolume * 100)}%`;
     document.getElementById('opt-graphics').value = s.graphics || 'high';
+    document.getElementById('opt-camera').value = s.cameraMode === 'chase' ? 'chase' : 'tactical';
     document.getElementById('opt-autofire').checked = !!s.autoFire;
     document.getElementById('opt-shake').checked = s.screenShake !== false;
     document.getElementById('opt-mouse').checked = !!s.mouseAimMove;
 
+    if (returnScreen === 'pause') this.screens.pause.classList.remove('active');
     this.screens.settings.classList.add('active');
   }
 
@@ -322,6 +325,7 @@ export class UIManager {
       sfxVolume: Number(document.getElementById('opt-sfx').value) / 100,
       bgmVolume: Number(document.getElementById('opt-bgm').value) / 100,
       graphics: document.getElementById('opt-graphics').value,
+      cameraMode: document.getElementById('opt-camera').value,
       autoFire: document.getElementById('opt-autofire').checked,
       screenShake: document.getElementById('opt-shake').checked,
       mouseAimMove: document.getElementById('opt-mouse').checked
@@ -335,9 +339,16 @@ export class UIManager {
       this.handlers.onPreviewSettings(this.handlers.getSettings());
     }
     this.screens.settings.classList.remove('active');
-    if (this.settingsReturnScreen === 'pause') {
+    if (this.settingsReturnScreen === 'pause' && this.screens.hud.classList.contains('active')) {
       this.screens.pause.classList.add('active');
     }
+  }
+
+  setCombatCamera(mode) {
+    const button = document.getElementById('btn-hud-camera');
+    const chase = mode === 'chase';
+    button.setAttribute('aria-pressed', String(chase));
+    button.title = `Camera View [C]: ${chase ? 'Chase' : 'Tactical'}`;
   }
 
   setPauseVisible(visible) {

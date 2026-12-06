@@ -5,11 +5,15 @@ export class InputManager {
     this.mouseFire = false;
     this.ultimateRequested = false;
     this.pauseCallback = null;
+    this.cameraCallback = null;
 
     // Optional pointer/touch dragging support
     this.pointerActive = false;
     this.pointerNdcX = 0;
     this.pointerNdcY = 0;
+    this.touchGesture = 0;
+    this.touchStartNdcX = 0;
+    this.touchStartNdcY = 0;
 
     this._onKeyDown = (e) => {
       if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) {
@@ -26,6 +30,9 @@ export class InputManager {
       }
       if ((code === 'Escape' || code === 'KeyP') && !e.repeat) {
         if (this.pauseCallback) this.pauseCallback();
+      }
+      if (code === 'KeyC' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        this.cameraCallback?.();
       }
     };
 
@@ -72,6 +79,9 @@ export class InputManager {
         this.pointerActive = true;
         this.mouseFire = true;
         this._updateTouch(t);
+        this.touchGesture++;
+        this.touchStartNdcX = this.pointerNdcX;
+        this.touchStartNdcY = this.pointerNdcY;
       }
     };
 
