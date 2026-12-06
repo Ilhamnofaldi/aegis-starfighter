@@ -423,7 +423,36 @@ export class UIManager {
     if (this.bannerTimeout) clearTimeout(this.bannerTimeout);
     this.bannerTimeout = setTimeout(() => {
       el.classList.add('hidden');
-    }, style === 'boss' ? 2500 : 2100);
+    }, style === 'boss' ? 2100 : 1700);
+  }
+
+  showFloatText(text, tone = 'cyan', pos = { xPct: 50, yPct: 68 }) {
+    const layer = document.getElementById('hud-float-layer');
+    if (!layer) return;
+    // Cap active floating labels so fast multi-pickups stay crisp
+    while (layer.children.length >= 6) {
+      layer.firstChild.remove();
+    }
+    const el = document.createElement('div');
+    el.className = `float-tag ${tone}`;
+    el.textContent = text;
+    // Slight stagger offset if multiple triggers happen back-to-back
+    const jitterX = (Math.random() - 0.5) * 6;
+    const jitterY = -(layer.children.length % 3) * 3.2;
+    el.style.left = `${Math.max(12, Math.min(88, pos.xPct + jitterX))}%`;
+    el.style.top = `${Math.max(18, Math.min(82, pos.yPct + jitterY))}%`;
+    layer.appendChild(el);
+
+    setTimeout(() => {
+      el.remove();
+    }, 960);
+  }
+
+  clearFloats() {
+    const layer = document.getElementById('hud-float-layer');
+    if (layer) layer.innerHTML = '';
+    const banner = document.getElementById('hud-banner');
+    if (banner) banner.classList.add('hidden');
   }
 
   showResult(isVictory, result) {

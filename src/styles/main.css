@@ -1134,48 +1134,118 @@ body {
   color: var(--gold);
 }
 
-/* ===== DYNAMIC CENTER BANNER ===== */
+/* ===== FLOATING ARCADE TEXT (ZERO BOX, NEVER BLOCKS GAMEPLAY) ===== */
+.hud-float-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 25;
+}
+
+.float-tag {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-family: var(--font-display);
+  font-size: 0.88rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  pointer-events: none;
+  color: #ffffff;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.92), 0 0 14px rgba(0, 229, 255, 0.85);
+  animation: floatUpFade 0.95s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.float-tag.upgrade {
+  font-size: 1.05rem;
+  color: #70f7ff;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.95), 0 0 18px rgba(0, 229, 255, 0.95);
+}
+.float-tag.cyan { color: #5ef3ff; text-shadow: 0 2px 6px #000, 0 0 14px #00e5ff; }
+.float-tag.orange { color: #ffb347; text-shadow: 0 2px 6px #000, 0 0 14px #ff8c1a; }
+.float-tag.purple { color: #dca8ff; text-shadow: 0 2px 6px #000, 0 0 14px #b85cff; }
+.float-tag.red { color: #ff7a98; text-shadow: 0 2px 6px #000, 0 0 14px #ff2e5c; }
+.float-tag.blue { color: #6ec6ff; text-shadow: 0 2px 6px #000, 0 0 14px #2d8cff; }
+.float-tag.green { color: #6bffb8; text-shadow: 0 2px 6px #000, 0 0 14px #22f295; }
+.float-tag.gold { color: #ffe066; text-shadow: 0 2px 6px #000, 0 0 14px #ffc43d; }
+.float-tag.pink { color: #ff8ef2; text-shadow: 0 2px 6px #000, 0 0 14px #ff42c8; }
+
+@keyframes floatUpFade {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -20%) scale(0.82);
+  }
+  16% {
+    opacity: 1;
+    transform: translate(-50%, -65%) scale(1.06);
+  }
+  75% {
+    opacity: 0.95;
+    transform: translate(-50%, -145%) scale(1.0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -190%) scale(0.95);
+  }
+}
+
+/* ===== SLEEK TRANSPARENT TOP EVENT STRIP (NON-BLOCKING) ===== */
 .hud-banner {
   position: absolute;
-  top: 22%;
+  top: 10.5%;
   left: 50%;
   transform: translateX(-50%);
+  width: min(560px, 88vw);
   text-align: center;
-  padding: 14px 30px;
-  border-radius: 10px;
-  background: rgba(6, 14, 30, 0.85);
-  border: 1px solid var(--cyan);
-  box-shadow: 0 0 36px rgba(0, 229, 255, 0.35);
+  padding: 7px 24px;
+  background: linear-gradient(90deg, transparent 0%, rgba(5, 12, 26, 0.38) 22%, rgba(5, 12, 26, 0.38) 78%, transparent 100%);
+  border-top: 1px solid rgba(0, 229, 255, 0.55);
+  border-bottom: 1px solid rgba(0, 229, 255, 0.55);
   pointer-events: none;
-  animation: bannerIn 0.24s ease-out;
+  animation: bannerIn 0.22s ease-out;
 }
 
 .hud-banner.boss {
-  border-color: var(--red);
-  background: rgba(40, 6, 16, 0.88);
-  box-shadow: 0 0 40px rgba(255, 45, 85, 0.45);
+  background: linear-gradient(90deg, transparent 0%, rgba(45, 5, 16, 0.44) 22%, rgba(45, 5, 16, 0.44) 78%, transparent 100%);
+  border-top-color: rgba(255, 59, 92, 0.72);
+  border-bottom-color: rgba(255, 59, 92, 0.72);
 }
 
 .hud-banner.ult {
-  border-color: var(--gold);
-  box-shadow: 0 0 40px rgba(255, 196, 61, 0.45);
+  background: linear-gradient(90deg, transparent 0%, rgba(36, 22, 4, 0.36) 22%, rgba(36, 22, 4, 0.36) 78%, transparent 100%);
+  border-top-color: rgba(255, 196, 61, 0.68);
+  border-bottom-color: rgba(255, 196, 61, 0.68);
 }
 
 .banner-title {
   font-family: var(--font-display);
-  font-size: 1.25rem;
+  font-size: 1.05rem;
   font-weight: 800;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.14em;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.92), 0 0 16px rgba(0, 229, 255, 0.55);
 }
 
 .banner-sub {
-  font-size: 0.95rem;
+  font-size: 0.84rem;
+  font-weight: 600;
   color: var(--cyan);
-  margin-top: 4px;
+  margin-top: 2px;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95);
+}
+
+.hud-banner.boss .banner-title {
+  color: #ff6b86;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.95), 0 0 18px rgba(255, 45, 85, 0.7);
 }
 
 .hud-banner.boss .banner-sub {
-  color: #ff9cb0;
+  color: #ffc2ce;
+}
+
+.hud-banner.ult .banner-title {
+  color: #ffe066;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.95), 0 0 18px rgba(255, 196, 61, 0.7);
 }
 
 @keyframes bannerIn {
@@ -1805,19 +1875,27 @@ body {
     margin-top: 3px;
   }
 
-  /* Compact center notification banner on mobile */
+  /* Compact transparent top notification strip on mobile */
   .hud-banner {
-    top: 16%;
-    width: min(88vw, 340px);
-    padding: 9px 14px;
+    top: 13.5%;
+    width: 92vw;
+    padding: 5px 12px;
   }
 
   .banner-title {
-    font-size: 0.88rem;
+    font-size: 0.78rem;
   }
 
   .banner-sub {
+    font-size: 0.68rem;
+  }
+
+  .float-tag {
     font-size: 0.74rem;
+  }
+
+  .float-tag.upgrade {
+    font-size: 0.88rem;
   }
 
   /* Modals fit cleanly with scroll on small phones */

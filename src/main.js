@@ -158,6 +158,9 @@ const engine = new GameEngine(canvas, sound, {
   onBanner(title, sub, style) {
     ui.showBanner(title, sub, style);
   },
+  onFloatText(text, tone, pos) {
+    ui.showFloatText(text, tone, pos);
+  },
   onPauseChange(paused) {
     ui.setPauseVisible(paused);
   },
@@ -219,6 +222,7 @@ function startSector(sectorId) {
   Storage.save(saveData);
 
   ui.setPauseVisible(false);
+  ui.clearFloats();
   ui.showScreen('hud');
   engine.startSector(sectorId, saveData);
   Telemetry.track('game_start', {

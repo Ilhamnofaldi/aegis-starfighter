@@ -745,10 +745,21 @@ export class GameEngine {
     }
   }
 
+  _getPlayerScreenPercent() {
+    const worldPt = this.playerPos.clone().add(new THREE.Vector3(0, 0.9, -1.6));
+    worldPt.project(this.camera);
+    const xPct = (worldPt.x * 0.5 + 0.5) * 100;
+    const yPct = (-worldPt.y * 0.5 + 0.5) * 100;
+    return {
+      xPct: THREE.MathUtils.clamp(xPct, 14, 86),
+      yPct: THREE.MathUtils.clamp(yPct, 20, 78)
+    };
+  }
+
   _onWeaponTierUp(tier) {
     this.sound.playPickup(true);
     this.vfx.spawnShockwave(this.playerPos, 0x00f6ff, 7.5);
-    this.callbacks.onBanner?.(`WEAPON UPGRADE: ${tier.name}`, tier.summary, 'upgrade');
+    this.callbacks.onFloatText?.(`LV.${tier.level} ${tier.name}!`, 'upgrade', this._getPlayerScreenPercent());
     this.callbacks.onWeaponUpgrade?.({
       sectorId: this.currentSector.id,
       shipId: this.shipDef.id,
@@ -917,6 +928,7 @@ export class GameEngine {
 
   _collectPickup(type) {
     this.score += 85;
+    const pos = this._getPlayerScreenPercent();
     if (type === 'weapon') {
       const upgraded = this.weapons.addXp(56);
       if (upgraded) {
@@ -924,39 +936,40 @@ export class GameEngine {
       } else {
         this.sound.playPickup(false);
         this.vfx.spawnHitSparks(this.playerPos, 0x00f6ff);
+        this.callbacks.onFloatText?.('+WEAPON CORE', 'cyan', pos);
       }
     } else if (type === 'missile_pod') {
       this.weapons.triggerMissileSwarm(this.playerPos, this.enemies.enemies, this.permanentDamageMult);
       const upgraded = this.weapons.addXp(32);
       if (upgraded) this._onWeaponTierUp(upgraded);
-      else this.callbacks.onBanner?.('SEEKER MISSILE POD!', '10-WARHEAD SALVO + EXTRA MISSILES', 'ult');
+      else this.callbacks.onFloatText?.('SEEKER MISSILE SALVO!', 'orange', pos);
     } else if (type === 'tesla_coil') {
       const hits = this.weapons.triggerTeslaStorm(this.playerPos, this.enemies.enemies, this.permanentDamageMult);
       for (const h of hits) this._applyDamageToEnemy(h.enemy, h.damage);
       const upgraded = this.weapons.addXp(32);
       if (upgraded) this._onWeaponTierUp(upgraded);
-      else this.callbacks.onBanner?.('TESLA EMP ARC!', 'CHAIN-LIGHTNING SURGE UNLEASHED', 'upgrade');
+      else this.callbacks.onFloatText?.('TESLA EMP ARC!', 'purple', pos);
     } else if (type === 'nova_bomb') {
       this.weapons.triggerNovaBombSalvo(this.playerPos, this.permanentDamageMult);
       const upgraded = this.weapons.addXp(32);
       if (upgraded) this._onWeaponTierUp(upgraded);
-      else this.callbacks.onBanner?.('NOVA CLUSTER BOMBS!', 'TRIPLE SHRAPNEL WARHEADS LAUNCHED', 'ult');
+      else this.callbacks.onFloatText?.('NOVA CLUSTER BOMBS!', 'red', pos);
     } else if (type === 'shield') {
       this.shield = Math.min(this.maxShield, this.shield + this.maxShield * 0.45);
       this.sound.playPickup(false);
-      this.callbacks.onBanner?.('SHIELD RECHARGED', '+45% DEFLECTOR ENERGY', 'info');
+      this.callbacks.onFloatText?.('+45% SHIELD', 'blue', pos);
     } else if (type === 'heal') {
       this.hp = Math.min(this.maxHp, this.hp + this.maxHp * 0.32);
       this.sound.playPickup(false);
-      this.callbacks.onBanner?.('HULL REPAIRED', '+32% INTEGRITY', 'info');
+      this.callbacks.onFloatText?.('+32% HULL', 'green', pos);
     } else if (type === 'ult') {
       this.ultCharge = Math.min(100, this.ultCharge + 28);
       this.sound.playPickup(false);
-      this.callbacks.onBanner?.('NOVA CELL', '+28% ULTIMATE CHARGE', 'info');
+      this.callbacks.onFloatText?.('+28% ULT', 'gold', pos);
     } else if (type === 'overdrive') {
       this.weapons.activateOverdrive(8.0);
       this.sound.playPickup(true);
-      this.callbacks.onBanner?.('OVERDRIVE CORE!', 'HYPER FIRE RATE BOOSTED', 'ult');
+      this.callbacks.onFloatText?.('OVERDRIVE!', 'pink', pos);
     }
   }
 
