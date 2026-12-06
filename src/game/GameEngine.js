@@ -356,10 +356,17 @@ export class GameEngine {
   }
 
   _animateThrusters(boostAmount = 1.0) {
-    if (!this.playerMesh?.userData?.flames) return;
-    for (const flame of this.playerMesh.userData.flames) {
-      const flicker = 0.82 + Math.random() * 0.38;
-      flame.scale.set(1.0, 1.0, boostAmount * flicker);
+    if (this.playerMesh?.userData?.flames) {
+      for (const flame of this.playerMesh.userData.flames) {
+        const flicker = 0.82 + Math.random() * 0.38;
+        flame.scale.set(1.0, 1.0, boostAmount * flicker);
+      }
+    }
+    if (this.playerMesh?.userData?.tendrils) {
+      const pulse = 0.88 + Math.sin(this.elapsed * 14) * 0.14;
+      for (const t of this.playerMesh.userData.tendrils) {
+        t.scale.set(1.0, pulse, 1.0);
+      }
     }
   }
 

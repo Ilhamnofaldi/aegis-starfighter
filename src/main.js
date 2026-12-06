@@ -234,7 +234,7 @@ function startSector(sectorId) {
 
 // Boot into live 3D Title Preview & log page visit!
 const urlShip = new URLSearchParams(window.location.search).get('ship');
-if (urlShip === 'viper' || urlShip === 'valkyrie') {
+if (urlShip === 'viper' || urlShip === 'valkyrie' || urlShip === 'sovereign') {
   saveData.selectedShipId = urlShip;
 }
 ui.showScreen('title');

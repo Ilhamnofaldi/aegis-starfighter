@@ -16,10 +16,10 @@ description: Always-on project context, architecture, gotchas, and deployment gu
 - **Language / Tone:** Communicate casually and clearly in Indonesian when talking to the user; keep in-game UI/copy crisp English sci-fi.
 - **No manual score-submission forms / popups:** Analytics must remain **100% automatic & silent** (`Telemetry.track()` -> `/api/track` -> D1 -> `/stats`). Do NOT re-add manual callsign input or leaderboard submission forms unless explicitly asked.
 - **Full Desktop & Mobile Support:** Every new UI screen, HUD card, or control MUST be responsive for narrow portrait phones (`max-width: 820px`) without covering the 3D playfield or colliding with top/bottom HUD elements.
-- **2 Unlocked Ships Matching Concept Art:**
+- **3 Unlocked Ships Matching Concept Art:**
   - `valkyrie` (**AEGIS VALKYRIE MK-I**, `public/assets/ship_valkyrie.jpg`) — Heavy Assault Striker, Ultimate: `NOVA ORBITAL BARRAGE`.
   - `viper` (**PHANTOM VIPER-X**, `public/assets/ship_viper.jpg`) — Stealth Ion Interceptor, Ultimate: `ION TEMPEST OVERDRIVE`.
-  - `sovereign_locked` stays as a locked teaser slot unless the user asks to unlock/build a 3rd ship.
+  - `sovereign` (**CRIMSON SOVEREIGN**, `public/assets/ship_sovereign.jpg`) — Abyssal Bio-Storm Ravager (glowing crimson lightning-vein armor, demon-jaw vents, towering V-tail fins, violet bio-lightning tendrils, 4 underwing missiles), Ultimate: `ABYSSAL STORM APOCALYPSE`.
 
 ## 3. Build, Dev & Deploy Workflow (CRITICAL!)
 - **Why `esbuild` instead of Vite:** The local directory name (`Game#1`) contains `#`, which breaks Vite HTML module resolution. **ALWAYS** use the custom esbuild scripts:

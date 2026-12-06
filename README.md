@@ -29,7 +29,7 @@
 
 - **Pure Procedural 3D Space Combat (Three.js)** — Custom multi-part 3D starfighters, metallic brushed-armor bump textures, volumetric dual-layer thruster plumes, parallax starfields, drifting nebulae, 3D asteroids, shockwaves, and jagged 3D Tesla chain-lightning arcs.
 - **Simple Controls, Deep Action** — Smooth 4-way movement with dynamic 3D banking/roll, rapid fire, and screen-clearing ship-specific **Ultimates**. Full **Desktop (Keyboard/Mouse)** and **Mobile Touch** support with finger-offset steering and portrait-adaptive 3D FOV.
-- **2 Unlocked Playable Starfighters** — Switch live on the 3D Title Preview or inspect them in the interactive 360° Hangar turntable.
+- **3 Unlocked Playable Starfighters** — Switch live on the 3D Title Preview or inspect them in the interactive 360° Hangar turntable.
 - **8-Tier Diverse Weapon Evolution (`MK-I` → `MK-VIII OMEGA`)** — Evolve far beyond extra bullets: unlock **AoE Homing Missiles**, **Piercing Hyper-Railguns**, **Chain-Lightning Tesla Arcs**, **Nova Cluster Shrapnel Bombs**, and **Autonomous Combat Wing-Drones**.
 - **10 Escalating Deep-Space Sectors & Multi-Phase Bosses** — 9 enemy archetypes and 10 Sector Bosses featuring 5 distinct 3D dreadnought architectures and **Phase 2 Enraged** transformations below 50% HP.
 - **Zero-Asset Procedural Web Audio Synth** — Dynamic compressor-mastered arcade SFX (combo-climbing kill chimes, layered lasers, missile jet-whoosh, railgun snap, crackling Tesla arcs, 3-stage boss detonations) + adaptive synthwave BGM (Menu / Combat / Boss).
@@ -37,12 +37,13 @@
 
 ---
 
-## 🛸 Playable Starfighters (2 Unlocked)
+## 🛸 Playable Starfighters (3 Unlocked)
 
 | Starfighter | Concept Art | Specs & Ultimate |
 | :---: | :---: | :--- |
 | **AEGIS VALKYRIE MK-I**<br/>*Heavy Assault Striker* | <img src="public/assets/ship_valkyrie.jpg" alt="Aegis Valkyrie MK-I" width="220" /> | • **Hull / Shield:** `140` / `75` &nbsp;• **Speed:** `28`<br/>• **Signature Build:** Twin forward armored fork-prongs, recessed blue intake gills, crimson nose sensors, wide stepped delta wings.<br/>• **Ultimate — `NOVA ORBITAL BARRAGE`:** Unleashes a massive Twin Hyper-Rail Beam + 14 homing plasma warheads while vaporizing enemy bullets. |
 | **PHANTOM VIPER-X**<br/>*Stealth Ion Interceptor* | <img src="public/assets/ship_viper.jpg" alt="Phantom Viper-X" width="220" /> | • **Hull / Shield:** `110` / `95` &nbsp;• **Speed:** `35` *(+28% Fire Rate)*<br/>• **Signature Build:** Brushed steel-blue & obsidian stealth needle fuselage, contoured outboard nacelles, quad plasma thrusters, protruding glowing cyan Plasma Lance Cannons.<br/>• **Ultimate — `ION TEMPEST OVERDRIVE`:** Grants Phase Invulnerability, sweeps triple piercing ion beams & chains Tesla arcs across the arena. |
+| **CRIMSON SOVEREIGN**<br/>*Abyssal Bio-Storm Ravager* | <img src="public/assets/ship_sovereign.jpg" alt="Crimson Sovereign" width="220" /> | • **Hull / Shield:** `130` / `85` &nbsp;• **Speed:** `32` *(+22% Damage)*<br/>• **Signature Build:** Biomechanical obsidian armor laced with glowing crimson lightning cracks, demon-jaw nose vents, crimson cyclops cockpit eye, towering V-tail fins, 4 underwing missiles, and swirling 3D violet bio-lightning tendrils.<br/>• **Ultimate — `ABYSSAL STORM APOCALYPSE`:** Engages Crimson Phase Shield, fires a colossal blood-violet Singularity Beam, chains 5-target lightning arcs nonstop & launches homing warheads. |
 
 ---
 

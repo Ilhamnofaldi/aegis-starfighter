@@ -173,6 +173,68 @@ export class WeaponSystem {
           enemies
         );
       }
+    } else if (this.ultType === 'crimson_storm') {
+      // CRIMSON SOVEREIGN: ABYSSAL STORM APOCALYPSE — Crimson Phase Dome + Colossal Blood-Violet Singularity Beam + Warheads!
+      const dome = new THREE.Mesh(
+        new THREE.SphereGeometry(2.9, 20, 14),
+        new THREE.MeshBasicMaterial({
+          color: 0xff2255,
+          transparent: true,
+          opacity: 0.3,
+          wireframe: true,
+          blending: THREE.AdditiveBlending
+        })
+      );
+      dome.userData.isDome = true;
+      this.scene.add(dome);
+      this.ultBeams.push(dome);
+
+      const outer = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.15, 1.35, 65, 14, 1, true),
+        new THREE.MeshBasicMaterial({
+          color: 0xff1e4d,
+          transparent: true,
+          opacity: 0.78,
+          blending: THREE.AdditiveBlending
+        })
+      );
+      outer.rotation.x = Math.PI / 2;
+      const mid = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.68, 0.82, 65, 12, 1, true),
+        new THREE.MeshBasicMaterial({
+          color: 0xc26bff,
+          transparent: true,
+          opacity: 0.85,
+          blending: THREE.AdditiveBlending
+        })
+      );
+      mid.rotation.x = Math.PI / 2;
+      const core = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.28, 0.34, 65, 10, 1, true),
+        new THREE.MeshBasicMaterial({
+          color: 0xffffff,
+          transparent: true,
+          opacity: 0.96
+        })
+      );
+      core.rotation.x = Math.PI / 2;
+      const grp = new THREE.Group();
+      grp.add(outer);
+      grp.add(mid);
+      grp.add(core);
+      grp.userData.offsetX = 0;
+      this.scene.add(grp);
+      this.ultBeams.push(grp);
+
+      for (let i = 0; i < 10; i++) {
+        const spread = ((i / 9) - 0.5) * 4.4;
+        this._spawnMissile(
+          new THREE.Vector3(playerPos.x + spread, 0, playerPos.z - 0.5),
+          spread * 6.0,
+          66,
+          enemies
+        );
+      }
     } else {
       const dome = new THREE.Mesh(
         new THREE.SphereGeometry(2.8, 20, 14),
@@ -570,6 +632,20 @@ export class WeaponSystem {
             baseDmg * 2.1,
             enemies
           );
+        } else if (this.ultType === 'crimson_storm' && enemies.length > 0) {
+          if (Math.random() < 0.55) {
+            const zaps = this._fireChainTesla(playerPos, enemies, 5, baseDmg * 1.85);
+            instantDamageEvents.push(...zaps);
+          }
+          if (Math.random() < 0.3) {
+            const side = Math.random() < 0.5 ? -1 : 1;
+            this._spawnMissile(
+              new THREE.Vector3(playerPos.x + side * 2.0, 0, playerPos.z),
+              side * 10,
+              baseDmg * 1.9,
+              enemies
+            );
+          }
         } else if (this.ultType === 'ion_tempest' && Math.random() < 0.35 && enemies.length > 0) {
           const zaps = this._fireChainTesla(playerPos, enemies, 3, baseDmg * 1.6);
           instantDamageEvents.push(...zaps);
@@ -577,9 +653,10 @@ export class WeaponSystem {
 
         for (const e of enemies) {
           if (e.dead) continue;
-          const beamHalfWidth = this.ultType === 'ion_tempest' ? 8.5 : 4.4;
+          const beamHalfWidth =
+            this.ultType === 'ion_tempest' ? 8.5 : this.ultType === 'crimson_storm' ? 6.2 : 4.4;
           if (e.mesh.position.z < playerPos.z && Math.abs(e.mesh.position.x - playerPos.x) < beamHalfWidth + e.radius) {
-            instantDamageEvents.push({ enemy: e, damage: baseDmg * 1.7 });
+            instantDamageEvents.push({ enemy: e, damage: baseDmg * 1.75 });
           }
         }
       }

@@ -40,7 +40,7 @@ export const SHIPS = [
     ultimate: {
       name: 'NOVA ORBITAL BARRAGE',
       shortName: 'NOVA BARRAGE',
-      description: 'Fires a devastating Twin Hyper-Rail Beam while launching 18 homing plasma warheads and vaporizing enemy bullets.',
+      description: 'Fires a devastating Twin Hyper-Rail Beam while launching 14 homing plasma warheads and vaporizing enemy bullets.',
       duration: 4.5,
       type: 'nova_barrage'
     }
@@ -92,33 +92,49 @@ export const SHIPS = [
     }
   },
   {
-    id: 'sovereign_locked',
-    name: 'SOLARIS SOVEREIGN',
-    codename: 'CLASSIFIED',
-    class: 'Experimental Dreadnought',
-    unlocked: false,
-    unlockHint: 'COMING SOON // PROTOTYPE BLUEPRINT',
-    image: null,
-    tagline: 'Classified prototype currently in deep-space R&D.',
-    stats: { hp: 180, shield: 120, speed: 24, damage: 1.35, fireRate: 0.9, ultChargeRate: 1.0 },
-    statBars: { firepower: 100, armor: 98, speed: 60, ultimate: 96 },
+    id: 'sovereign',
+    name: 'CRIMSON SOVEREIGN',
+    codename: 'SOVEREIGN',
+    class: 'Abyssal Bio-Storm Ravager',
+    unlocked: true,
+    image: './assets/ship_sovereign.jpg',
+    tagline: 'Predatory obsidian bio-fighter laced with pulsing crimson energy veins and violet storm lightning.',
+    stats: {
+      hp: 130,
+      shield: 85,
+      speed: 32,
+      damage: 1.22,
+      fireRate: 1.12,
+      ultChargeRate: 1.1
+    },
+    statBars: {
+      firepower: 98,
+      armor: 84,
+      speed: 86,
+      ultimate: 98
+    },
     colors: {
-      hullPrimary: 0x333333,
-      hullSecondary: 0x222222,
-      hullDark: 0x111111,
-      accentGlow: 0xffaa00,
-      navLight: 0xff3300,
-      engineFlame: 0xffaa00,
-      bulletColor: 0xffcc44,
-      heavyColor: 0xff5500,
-      ultColor: 0xffaa00
+      hullPrimary: 0x242630,
+      hullSecondary: 0x3b3f4f,
+      hullDark: 0x111218,
+      accentGlow: 0xff1e48,
+      navLight: 0xc278ff,
+      engineFlame: 0xff2856,
+      bulletColor: 0xff2e58,
+      heavyColor: 0xc87aff,
+      ultColor: 0xff1e56
+    },
+    weaponStyle: {
+      primaryName: 'Abyssal Crimson Lances',
+      specialName: 'Bio-Storm Lightning & Hellfire Pods',
+      projectileShape: 'lance'
     },
     ultimate: {
-      name: 'SOLAR COLLAPSE',
-      shortName: 'SOLAR COLLAPSE',
-      description: 'Classified orbital singularity weapon.',
+      name: 'ABYSSAL STORM APOCALYPSE',
+      shortName: 'ABYSSAL STORM',
+      description: 'Engages Crimson Phase Shield, fires a colossal blood-violet Singularity Beam, chains 5-target lightning arcs nonstop & launches homing warheads.',
       duration: 5.0,
-      type: 'nova_barrage'
+      type: 'crimson_storm'
     }
   }
 ];
