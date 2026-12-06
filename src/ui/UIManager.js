@@ -340,12 +340,19 @@ export class UIManager {
       comboEl.classList.add('hidden');
     }
 
-    // Weapon evolution HUD
+    // Weapon evolution HUD + Active lethal module chips
     document.getElementById('hud-weapon-lvl').textContent = `LV.${data.weaponTier.level}`;
     document.getElementById('hud-weapon-name').textContent = data.weaponTier.name;
     document.getElementById('hud-weapon-desc').textContent = data.weaponTier.summary;
     document.getElementById('hud-weapon-fill').style.width = `${Math.round(data.weaponProgress * 100)}%`;
     document.getElementById('hud-overdrive-tag').classList.toggle('hidden', !data.overdriveActive);
+
+    const activeMods = new Set(data.weaponTier.unlockedModules || ['PULSE']);
+    if (data.bonusMissiles > 0) activeMods.add('MISSILES');
+    document.querySelectorAll('#hud-weapon-modules .w-chip').forEach((chip) => {
+      const mod = chip.getAttribute('data-mod');
+      chip.classList.toggle('on', activeMods.has(mod));
+    });
 
     // Ultimate gauge HUD
     const ultBtn = document.getElementById('btn-hud-ult');

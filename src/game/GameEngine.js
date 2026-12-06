@@ -48,16 +48,19 @@ export class GameEngine {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.18;
 
-    // Lighting
-    this.ambientLight = new THREE.AmbientLight(0x6688bb, 1.35);
+    // Lighting (rich 3-point + hemisphere studio space lighting so metallic hulls & bosses gleam!)
+    this.ambientLight = new THREE.AmbientLight(0x6688bb, 1.15);
     this.scene.add(this.ambientLight);
 
-    this.dirLight = new THREE.DirectionalLight(0xdff2ff, 2.2);
-    this.dirLight.position.set(16, 36, 18);
+    this.hemiLight = new THREE.HemisphereLight(0xaad8ff, 0x1e2240, 1.15);
+    this.scene.add(this.hemiLight);
+
+    this.dirLight = new THREE.DirectionalLight(0xeef8ff, 2.5);
+    this.dirLight.position.set(16, 36, 20);
     this.scene.add(this.dirLight);
 
-    this.rimLight = new THREE.DirectionalLight(0x3088ff, 1.1);
-    this.rimLight.position.set(-18, 12, -24);
+    this.rimLight = new THREE.DirectionalLight(0x38a2ff, 1.35);
+    this.rimLight.position.set(-20, 14, -22);
     this.scene.add(this.rimLight);
 
     // Subsystems
@@ -313,10 +316,13 @@ export class GameEngine {
     let type = forcedType;
     if (!type) {
       const r = Math.random();
-      if (r < 0.56) type = 'weapon';
-      else if (r < 0.72) type = 'ult';
-      else if (r < 0.84) type = 'shield';
-      else if (r < 0.93) type = 'heal';
+      if (r < 0.36) type = 'weapon';
+      else if (r < 0.48) type = 'missile_pod';
+      else if (r < 0.58) type = 'tesla_coil';
+      else if (r < 0.67) type = 'nova_bomb';
+      else if (r < 0.78) type = 'ult';
+      else if (r < 0.87) type = 'shield';
+      else if (r < 0.94) type = 'heal';
       else type = 'overdrive';
     }
     const mesh = buildPickupMesh(type);
@@ -606,21 +612,30 @@ export class GameEngine {
 
   _applyDamageToEnemy(enemy, damage) {
     if (enemy.dead) return;
-    const killed = this.enemies.damageEnemy(enemy, damage);
+    const killed = this.enemies.damageEnemy(enemy, damage, (boss) => {
+      this.callbacks.onBanner?.(
+        `${boss.bossDef.name} ENRAGED!`,
+        'PHASE 2 — MAXIMUM FIREPOWER DETECTED',
+        'boss'
+      );
+    });
     if (!this.weapons.ultActive) {
-      this.ultCharge = Math.min(100, this.ultCharge + (killed ? 4.8 : 0.45) * this.ultChargeMult);
+      this.ultCharge = Math.min(100, this.ultCharge + (killed ? 5.2 : 0.48) * this.ultChargeMult);
     }
 
     if (killed) {
       this.kills++;
       this.combo++;
-      this.comboTimer = 3.6;
+      this.comboTimer = 3.8;
       const mult = Math.min(8, 1 + Math.floor(this.combo / 4));
       this.score += enemy.score * mult;
       this.creditsEarned += enemy.isBoss ? this.currentSector.rewardCredits : Math.round(6 + this.currentSector.difficulty * 2);
+      if (!enemy.isBoss) {
+        this.sound.playKillConfirm(Math.min(8, Math.ceil(this.combo / 2)));
+      }
 
-      // Award base weapon XP on every kill + drop upgrade cores!
-      const upgraded = this.weapons.addXp(Math.round(enemy.xp * 0.45));
+      // Award base weapon XP on every kill + generous weapon/crate drops!
+      const upgraded = this.weapons.addXp(Math.round(enemy.xp * 0.55));
       if (upgraded) {
         this._onWeaponTierUp(upgraded);
       }
@@ -634,11 +649,10 @@ export class GameEngine {
             this.enemies.damageEnemy(minion, 99999);
           }
         }
-        this.victoryDelayTimer = 2.1;
+        this.victoryDelayTimer = 2.2;
         this.callbacks.onBanner?.('SECTOR BOSS DESTROYED!', `+${this.currentSector.rewardCredits} CREDITS`, 'upgrade');
       } else {
-        // High drop chance early so the player feels the weapon upgrade loop quickly!
-        const dropChance = this.weapons.currentTier.level < 4 ? 0.44 : 0.30;
+        const dropChance = this.weapons.currentTier.level < 5 ? 0.48 : 0.34;
         if (Math.random() < dropChance) {
           this._spawnPickup(enemy.mesh.position);
         }
@@ -667,9 +681,38 @@ export class GameEngine {
         const hitDist = b.radius + e.radius;
         if (dx * dx + dz * dz <= hitDist * hitDist) {
           b.hitIds.add(e.id);
-          this.vfx.spawnHitSparks(b.mesh.position, b.isMissile ? 0xffaa2b : 0x55eeff);
-          this.sound.playHit();
+          const impactPos = b.mesh.position.clone();
+          const sparkCol =
+            b.kind === 'missile'
+              ? 0xffaa2b
+              : b.kind === 'cluster_bomb'
+                ? 0xff3b6e
+                : b.kind === 'rail'
+                  ? 0xfff275
+                  : 0x55eeff;
+
+          this.vfx.spawnHitSparks(impactPos, sparkCol);
+          this.sound.playHit(this.combo);
           this._applyDamageToEnemy(e, b.damage);
+
+          // AoE splash blast for Homing Missiles & Nova Cluster Bombs!
+          if (b.splashRadius > 0) {
+            const sr2 = b.splashRadius * b.splashRadius;
+            this.vfx.spawnShockwave(impactPos, sparkCol, b.splashRadius * 0.85);
+            if (b.kind === 'cluster_bomb') {
+              this.weapons.spawnClusterShrapnel(impactPos, b.damage);
+              this.vfx.addShake(0.32);
+            }
+            for (let k = this.enemies.enemies.length - 1; k >= 0; k--) {
+              const other = this.enemies.enemies[k];
+              if (!other || other.dead || other.id === e.id) continue;
+              const odx = other.mesh.position.x - impactPos.x;
+              const odz = other.mesh.position.z - impactPos.z;
+              if (odx * odx + odz * odz <= sr2) {
+                this._applyDamageToEnemy(other, b.damage * 0.65);
+              }
+            }
+          }
 
           if (!b.piercing) {
             removeBullet = true;
@@ -783,29 +826,45 @@ export class GameEngine {
   }
 
   _collectPickup(type) {
-    this.score += 75;
+    this.score += 85;
     if (type === 'weapon') {
-      const upgraded = this.weapons.addXp(52);
+      const upgraded = this.weapons.addXp(56);
       if (upgraded) {
         this._onWeaponTierUp(upgraded);
       } else {
         this.sound.playPickup(false);
         this.vfx.spawnHitSparks(this.playerPos, 0x00f6ff);
       }
+    } else if (type === 'missile_pod') {
+      this.weapons.triggerMissileSwarm(this.playerPos, this.enemies.enemies, this.permanentDamageMult);
+      const upgraded = this.weapons.addXp(32);
+      if (upgraded) this._onWeaponTierUp(upgraded);
+      else this.callbacks.onBanner?.('SEEKER MISSILE POD!', '10-WARHEAD SALVO + EXTRA MISSILES', 'ult');
+    } else if (type === 'tesla_coil') {
+      const hits = this.weapons.triggerTeslaStorm(this.playerPos, this.enemies.enemies, this.permanentDamageMult);
+      for (const h of hits) this._applyDamageToEnemy(h.enemy, h.damage);
+      const upgraded = this.weapons.addXp(32);
+      if (upgraded) this._onWeaponTierUp(upgraded);
+      else this.callbacks.onBanner?.('TESLA EMP ARC!', 'CHAIN-LIGHTNING SURGE UNLEASHED', 'upgrade');
+    } else if (type === 'nova_bomb') {
+      this.weapons.triggerNovaBombSalvo(this.playerPos, this.permanentDamageMult);
+      const upgraded = this.weapons.addXp(32);
+      if (upgraded) this._onWeaponTierUp(upgraded);
+      else this.callbacks.onBanner?.('NOVA CLUSTER BOMBS!', 'TRIPLE SHRAPNEL WARHEADS LAUNCHED', 'ult');
     } else if (type === 'shield') {
       this.shield = Math.min(this.maxShield, this.shield + this.maxShield * 0.45);
       this.sound.playPickup(false);
       this.callbacks.onBanner?.('SHIELD RECHARGED', '+45% DEFLECTOR ENERGY', 'info');
     } else if (type === 'heal') {
-      this.hp = Math.min(this.maxHp, this.hp + this.maxHp * 0.3);
+      this.hp = Math.min(this.maxHp, this.hp + this.maxHp * 0.32);
       this.sound.playPickup(false);
-      this.callbacks.onBanner?.('HULL REPAIRED', '+30% INTEGRITY', 'info');
+      this.callbacks.onBanner?.('HULL REPAIRED', '+32% INTEGRITY', 'info');
     } else if (type === 'ult') {
       this.ultCharge = Math.min(100, this.ultCharge + 28);
       this.sound.playPickup(false);
       this.callbacks.onBanner?.('NOVA CELL', '+28% ULTIMATE CHARGE', 'info');
     } else if (type === 'overdrive') {
-      this.weapons.activateOverdrive(7.5);
+      this.weapons.activateOverdrive(8.0);
       this.sound.playPickup(true);
       this.callbacks.onBanner?.('OVERDRIVE CORE!', 'HYPER FIRE RATE BOOSTED', 'ult');
     }
@@ -866,6 +925,7 @@ export class GameEngine {
       combo: this.combo,
       weaponTier: this.weapons.currentTier,
       weaponProgress: this.weapons.getNextTierProgress(),
+      bonusMissiles: this.weapons.bonusMissiles,
       overdriveActive: this.weapons.overdriveTimer > 0,
       waveCurrent: Math.min(this.waveIndex, totalWaves),
       waveTotal: totalWaves,

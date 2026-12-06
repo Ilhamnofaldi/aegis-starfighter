@@ -2,18 +2,38 @@ import * as THREE from 'three';
 import { buildEnemyMesh, buildBossMesh } from './ShipBuilder.js';
 
 const ENEMY_STATS = {
-  scout:    { hp: 32,  speed: 11.5, fireRate: 2.1, score: 100, xp: 14, radius: 1.2, color: 0xff5a5a },
-  weaver:   { hp: 46,  speed: 10.5, fireRate: 1.8, score: 140, xp: 18, radius: 1.25, color: 0xff47d1 },
-  striker:  { hp: 72,  speed: 9.2,  fireRate: 1.5, score: 200, xp: 24, radius: 1.4, color: 0xff9436 },
-  kamikaze: { hp: 36,  speed: 19.5, fireRate: 99,  score: 160, xp: 18, radius: 1.15, color: 0xff2442 },
-  bomber:   { hp: 145, speed: 6.5,  fireRate: 1.9, score: 320, xp: 34, radius: 1.85, color: 0xffc838 },
-  gunship:  { hp: 130, speed: 7.4,  fireRate: 1.35, score: 300, xp: 32, radius: 1.75, color: 0xff6b3d },
-  shielder: { hp: 160, speed: 6.8,  fireRate: 1.75, score: 340, xp: 36, radius: 1.7, color: 0x00e5ff },
-  sniper:   { hp: 95,  speed: 7.8,  fireRate: 2.2, score: 280, xp: 30, radius: 1.45, color: 0x3dff95 },
-  elite:    { hp: 185, speed: 9.5,  fireRate: 1.2, score: 420, xp: 45, radius: 1.7, color: 0xff2975 }
+  scout:    { hp: 32,  speed: 11.5, fireRate: 2.1, score: 100, xp: 15, radius: 1.2, color: 0xff5a5a },
+  weaver:   { hp: 46,  speed: 10.5, fireRate: 1.8, score: 140, xp: 19, radius: 1.25, color: 0xff47d1 },
+  striker:  { hp: 72,  speed: 9.2,  fireRate: 1.5, score: 200, xp: 25, radius: 1.4, color: 0xff9436 },
+  kamikaze: { hp: 36,  speed: 19.5, fireRate: 99,  score: 160, xp: 19, radius: 1.15, color: 0xff2442 },
+  bomber:   { hp: 145, speed: 6.5,  fireRate: 1.9, score: 320, xp: 35, radius: 1.85, color: 0xffc838 },
+  gunship:  { hp: 130, speed: 7.4,  fireRate: 1.35, score: 300, xp: 34, radius: 1.75, color: 0xff6b3d },
+  shielder: { hp: 160, speed: 6.8,  fireRate: 1.75, score: 340, xp: 38, radius: 1.7, color: 0x00e5ff },
+  sniper:   { hp: 95,  speed: 7.8,  fireRate: 2.2, score: 280, xp: 32, radius: 1.45, color: 0x3dff95 },
+  elite:    { hp: 185, speed: 9.5,  fireRate: 1.2, score: 420, xp: 48, radius: 1.7, color: 0xff2975 }
 };
 
 let nextEnemyId = 1;
+
+/**
+ * Collect unique materials on an enemy/boss mesh ONCE and cache each material's true original
+ * emissive color & intensity — completely fixing the shared-material permanent white-boss bug!
+ */
+function collectUniqueMaterials(mesh) {
+  const matSet = new Set();
+  mesh.traverse((child) => {
+    if (child.isMesh && child.material && child.material.emissive) {
+      const m = child.material;
+      if (!m.userData._cachedHitState) {
+        m.userData._cachedHitState = true;
+        m.userData._origEmissiveHex = m.emissive.getHex();
+        m.userData._origEmissiveIntensity = m.emissiveIntensity ?? 1.0;
+      }
+      matSet.add(m);
+    }
+  });
+  return Array.from(matSet);
+}
 
 export class EnemyManager {
   constructor(scene, sound, vfx) {
@@ -112,6 +132,7 @@ export class EnemyManager {
       type,
       isBoss: false,
       mesh,
+      materials: collectUniqueMaterials(mesh),
       hp: maxHp,
       maxHp,
       radius: base.radius,
@@ -142,9 +163,10 @@ export class EnemyManager {
       isBoss: true,
       bossDef,
       mesh,
+      materials: collectUniqueMaterials(mesh),
       hp: bossDef.hp,
       maxHp: bossDef.hp,
-      radius: 4.3,
+      radius: 4.5,
       speed: 7.5,
       fireTimer: 1.8,
       patternIndex: 0,
@@ -155,6 +177,8 @@ export class EnemyManager {
       age: 0,
       targetZ: -21,
       hitFlash: 0,
+      enragedTriggered: false,
+      damageSparkTimer: 0,
       dead: false
     };
     this.boss = boss;
@@ -181,26 +205,44 @@ export class EnemyManager {
     });
   }
 
-  damageEnemy(enemy, amount) {
+  damageEnemy(enemy, amount, onBossPhase2 = null) {
     if (enemy.dead) return false;
     enemy.hp -= amount;
-    enemy.hitFlash = 0.09;
+    enemy.hitFlash = enemy.isBoss ? 0.055 : 0.075;
 
-    // Brief white flash tint on children
-    enemy.mesh.traverse((child) => {
-      if (child.isMesh && child.material && child.material.emissive) {
-        if (!child.userData.origEmissive) {
-          child.userData.origEmissive = child.material.emissive.clone();
-        }
-        child.material.emissive.setHex(0xffffff);
+    // Clean, controlled hit-flash that preserves original armor textures and NEVER turns boss permanently white!
+    for (const m of enemy.materials) {
+      if (m.userData._origEmissiveHex === 0x000000) {
+        m.emissive.setHex(enemy.isBoss ? 0x661a1a : 0x773322);
+        m.emissiveIntensity = enemy.isBoss ? 0.55 : 0.75;
+      } else {
+        m.emissiveIntensity = m.userData._origEmissiveIntensity * 1.6;
       }
-    });
+    }
+
+    // Trigger Boss Phase 2 dramatic enrage once below 50% HP!
+    if (enemy.isBoss && !enemy.enragedTriggered && enemy.hp > 0 && enemy.hp < enemy.maxHp * 0.5) {
+      enemy.enragedTriggered = true;
+      this.vfx.spawnShockwave(enemy.mesh.position, enemy.color, 11);
+      this.vfx.addShake(0.8);
+      this.sound.playBossWarning();
+      onBossPhase2?.(enemy);
+    }
 
     if (enemy.hp <= 0) {
       enemy.dead = true;
-      this.vfx.spawnExplosion(enemy.mesh.position, enemy.color, enemy.isBoss ? 3.2 : 1.05);
-      this.sound.playExplosion(enemy.isBoss);
-      this.vfx.addShake(enemy.isBoss ? 1.5 : 0.22);
+      if (enemy.isBoss) {
+        // Multi-burst epic boss detonation!
+        const bp = enemy.mesh.position.clone();
+        this.vfx.spawnExplosion(bp, enemy.color, 3.6);
+        this.vfx.spawnExplosion(bp.clone().add(new THREE.Vector3(-3, 0.5, 1)), 0xffaa2b, 2.2);
+        this.vfx.spawnExplosion(bp.clone().add(new THREE.Vector3(3, 0.5, -1)), 0xffffff, 2.2);
+        this.sound.playBossExplosion();
+      } else {
+        this.vfx.spawnExplosion(enemy.mesh.position, enemy.color, 1.1);
+        this.sound.playExplosion(false);
+      }
+      this.vfx.addShake(enemy.isBoss ? 1.8 : 0.24);
 
       this.scene.remove(enemy.mesh);
       if (enemy.isBoss && this.boss === enemy) {
@@ -221,15 +263,14 @@ export class EnemyManager {
       const e = this.enemies[i];
       e.age += dt;
 
-      // Restore hit flash
+      // Smoothly restore exact original emissive state after brief hit-flash
       if (e.hitFlash > 0) {
         e.hitFlash -= dt;
         if (e.hitFlash <= 0) {
-          e.mesh.traverse((child) => {
-            if (child.isMesh && child.material && child.userData.origEmissive) {
-              child.material.emissive.copy(child.userData.origEmissive);
-            }
-          });
+          for (const m of e.materials) {
+            m.emissive.setHex(m.userData._origEmissiveHex);
+            m.emissiveIntensity = m.userData._origEmissiveIntensity;
+          }
         }
       }
 
@@ -238,7 +279,6 @@ export class EnemyManager {
         continue;
       }
 
-      // Movement patterns by archetype
       if (e.type === 'weaver') {
         e.mesh.position.z += e.speed * dt;
         e.mesh.position.x = THREE.MathUtils.clamp(
@@ -264,7 +304,6 @@ export class EnemyManager {
             -18,
             18
           );
-          // Drift out slowly after lingering long
           if (e.age > 16) e.mesh.position.z += e.speed * 0.6 * dt;
         }
       } else if (e.type === 'shielder') {
@@ -278,7 +317,6 @@ export class EnemyManager {
           e.mesh.userData.shieldBubble.rotation.y += dt * 1.8;
         }
       } else {
-        // scout, striker, elite
         e.mesh.position.z += e.speed * dt;
         e.mesh.position.x = THREE.MathUtils.clamp(
           e.homeX + Math.sin(e.age * 2.0) * (e.type === 'elite' ? 5.2 : 2.4),
@@ -287,7 +325,6 @@ export class EnemyManager {
         );
       }
 
-      // Enemy Firing Logic
       if (e.mesh.position.z > -36 && e.mesh.position.z < playerPos.z - 2) {
         e.fireTimer -= dt;
         if (e.fireTimer <= 0) {
@@ -336,14 +373,12 @@ export class EnemyManager {
         }
       }
 
-      // Despawn enemies that fly past the bottom
       if (e.mesh.position.z > 25) {
         this.scene.remove(e.mesh);
         this.enemies.splice(i, 1);
       }
     }
 
-    // Update Enemy Bullets
     for (let i = this.enemyBullets.length - 1; i >= 0; i--) {
       const b = this.enemyBullets[i];
       b.life -= dt;
@@ -358,23 +393,42 @@ export class EnemyManager {
   }
 
   _updateBoss(boss, dt, playerPos, bulletSpeedScale, damageScale, difficulty) {
-    // Rotate reactor core
+    const enraged = boss.hp < boss.maxHp * 0.5;
+    const rotMult = enraged ? 2.2 : 1.0;
+
     if (boss.mesh.userData.reactor) {
-      boss.mesh.userData.reactor.rotation.y += dt * 2.5;
-      boss.mesh.userData.reactor.rotation.x += dt * 1.4;
+      boss.mesh.userData.reactor.rotation.y += dt * 2.5 * rotMult;
+      boss.mesh.userData.reactor.rotation.x += dt * 1.4 * rotMult;
     }
     if (boss.mesh.userData.reactorRing) {
-      boss.mesh.userData.reactorRing.rotation.z += dt * 3.0;
+      boss.mesh.userData.reactorRing.rotation.z += dt * 3.0 * rotMult;
+    }
+    if (boss.mesh.userData.rotatingParts) {
+      for (const rp of boss.mesh.userData.rotatingParts) {
+        rp.mesh.rotation[rp.axis] += dt * rp.speed * rotMult;
+      }
     }
 
-    // Dramatic entry descent into battle arena
+    // Emit fiery damage sparks when Boss is below 50% HP!
+    if (enraged) {
+      boss.damageSparkTimer -= dt;
+      if (boss.damageSparkTimer <= 0) {
+        boss.damageSparkTimer = 0.24;
+        const offset = new THREE.Vector3(
+          (Math.random() - 0.5) * 6.5,
+          0.5 + Math.random() * 1.0,
+          (Math.random() - 0.5) * 3.0
+        );
+        this.vfx.spawnHitSparks(boss.mesh.position.clone().add(offset), 0xff8c2b);
+      }
+    }
+
     if (boss.mesh.position.z < boss.targetZ) {
       boss.mesh.position.z += 12 * dt;
       return;
     }
 
-    const enraged = boss.hp < boss.maxHp * 0.45;
-    const strafeSpeed = enraged ? 1.25 : 0.85;
+    const strafeSpeed = enraged ? 1.28 : 0.85;
     boss.mesh.position.x = Math.sin(boss.age * strafeSpeed) * 11.5;
     boss.mesh.position.z = boss.targetZ + Math.cos(boss.age * 0.9) * 2.2;
     boss.mesh.rotation.z = -Math.cos(boss.age * strafeSpeed) * 0.16;
@@ -387,7 +441,7 @@ export class EnemyManager {
     boss.patternIndex++;
 
     const origin = boss.mesh.position.clone();
-    origin.z += 2.6;
+    origin.z += 2.8;
     const dx = playerPos.x - origin.x;
     const dz = playerPos.z - origin.z;
     const baseAng = Math.atan2(dx, dz);

@@ -1,12 +1,15 @@
 export class SoundEngine {
   constructor() {
     this.ctx = null;
+    this.compressor = null;
     this.masterGain = null;
     this.sfxGain = null;
     this.bgmGain = null;
+    this.noiseBuffer = null;
     this.bgmInterval = null;
     this.bgmStep = 0;
     this.bgmMode = 'menu';
+    this.lastHitTime = 0;
     this.settings = {
       masterVolume: 0.75,
       sfxVolume: 0.85,
@@ -23,14 +26,33 @@ export class SoundEngine {
     }
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return;
+
     this.ctx = new AudioCtx();
+    // Studio-grade dynamics compressor prevents clipping & makes layered explosions/lasers punchy!
+    this.compressor = this.ctx.createDynamicsCompressor();
+    this.compressor.threshold.setValueAtTime(-14, this.ctx.currentTime);
+    this.compressor.knee.setValueAtTime(18, this.ctx.currentTime);
+    this.compressor.ratio.setValueAtTime(6, this.ctx.currentTime);
+    this.compressor.attack.setValueAtTime(0.003, this.ctx.currentTime);
+    this.compressor.release.setValueAtTime(0.18, this.ctx.currentTime);
+
     this.masterGain = this.ctx.createGain();
     this.sfxGain = this.ctx.createGain();
     this.bgmGain = this.ctx.createGain();
 
-    this.sfxGain.connect(this.masterGain);
-    this.bgmGain.connect(this.masterGain);
+    this.sfxGain.connect(this.compressor);
+    this.bgmGain.connect(this.compressor);
+    this.compressor.connect(this.masterGain);
     this.masterGain.connect(this.ctx.destination);
+
+    // Pre-generate 1.5s white noise buffer for zero-latency explosions, missiles, snares & lightning!
+    const len = Math.floor(this.ctx.sampleRate * 1.5);
+    this.noiseBuffer = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const ch = this.noiseBuffer.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      ch[i] = Math.random() * 2 - 1;
+    }
+
     this.applySettings(this.settings);
     this.startBGM(this.bgmMode);
   }
@@ -41,7 +63,7 @@ export class SoundEngine {
     const now = this.ctx.currentTime;
     this.masterGain.gain.setTargetAtTime(this.settings.masterVolume, now, 0.04);
     this.sfxGain.gain.setTargetAtTime(this.settings.sfxVolume, now, 0.04);
-    this.bgmGain.gain.setTargetAtTime(this.settings.bgmVolume * 0.35, now, 0.08);
+    this.bgmGain.gain.setTargetAtTime(this.settings.bgmVolume * 0.34, now, 0.08);
   }
 
   setBGMMode(mode) {
@@ -52,6 +74,30 @@ export class SoundEngine {
     }
   }
 
+  _playNoiseBurst(duration, filterType, startFreq, endFreq, gainPeak, dest = null, delay = 0) {
+    if (!this.ctx || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime + delay;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = filterType;
+    filter.frequency.setValueAtTime(startFreq, now);
+    if (endFreq !== startFreq) {
+      filter.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+    }
+
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(gainPeak, now + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+    src.connect(filter);
+    filter.connect(g);
+    g.connect(dest || this.sfxGain);
+    src.start(now, Math.random() * 0.4, duration + 0.02);
+  }
+
   startBGM(mode) {
     if (this.bgmInterval) {
       clearInterval(this.bgmInterval);
@@ -59,11 +105,12 @@ export class SoundEngine {
     }
     if (!this.ctx) return;
 
-    const tempoMs = mode === 'boss' ? 140 : mode === 'combat' ? 165 : 260;
-    const bassSeqMenu = [55, 0, 55, 65.4, 49, 0, 49, 61.7];
-    const bassSeqCombat = [55, 55, 110, 55, 65.4, 65.4, 130.8, 65.4, 49, 49, 98, 49, 61.7, 73.4, 82.4, 73.4];
-    const bassSeqBoss = [49, 49, 98, 55, 49, 58.3, 98, 49, 43.65, 43.65, 87.3, 49, 55, 65.4, 73.4, 65.4];
-    const arpNotes = [220, 261.63, 329.63, 392, 440, 392, 329.63, 293.66];
+    const tempoMs = mode === 'boss' ? 132 : mode === 'combat' ? 152 : 240;
+    const bassMenu = [55, 0, 55, 65.4, 49, 0, 49, 61.7];
+    const bassCombat = [55, 55, 110, 55, 65.4, 65.4, 130.8, 65.4, 49, 49, 98, 49, 61.7, 73.4, 82.4, 73.4];
+    const bassBoss = [49, 49, 98, 55, 49, 58.3, 110, 49, 43.65, 43.65, 87.3, 49, 55, 65.4, 73.4, 82.4];
+    const arpCombat = [220, 261.63, 329.63, 392, 440, 392, 329.63, 293.66];
+    const arpBoss = [293.66, 349.23, 440, 523.25, 466.16, 440, 349.23, 329.63];
 
     this.bgmInterval = setInterval(() => {
       if (!this.ctx || this.ctx.state !== 'running') return;
@@ -71,9 +118,10 @@ export class SoundEngine {
 
       const now = this.ctx.currentTime;
       const step = this.bgmStep++;
-      const seq = mode === 'boss' ? bassSeqBoss : mode === 'combat' ? bassSeqCombat : bassSeqMenu;
+      const seq = mode === 'boss' ? bassBoss : mode === 'combat' ? bassCombat : bassMenu;
       const freq = seq[step % seq.length];
 
+      // Driving resonant synthwave bass
       if (freq > 0) {
         const osc = this.ctx.createOscillator();
         const filter = this.ctx.createBiquadFilter();
@@ -81,10 +129,12 @@ export class SoundEngine {
         osc.type = mode === 'menu' ? 'triangle' : 'sawtooth';
         osc.frequency.setValueAtTime(freq, now);
         filter.type = 'lowpass';
-        filter.frequency.setValueAtTime(mode === 'boss' ? 520 : mode === 'combat' ? 420 : 280, now);
+        filter.Q.setValueAtTime(mode === 'boss' ? 5 : 3, now);
+        filter.frequency.setValueAtTime(mode === 'boss' ? 680 : mode === 'combat' ? 500 : 300, now);
+        filter.frequency.exponentialRampToValueAtTime(140, now + (tempoMs / 1000) * 0.9);
 
         gain.gain.setValueAtTime(0.001, now);
-        gain.gain.linearRampToValueAtTime(mode === 'menu' ? 0.16 : 0.22, now + 0.015);
+        gain.gain.linearRampToValueAtTime(mode === 'menu' ? 0.16 : 0.24, now + 0.012);
         gain.gain.exponentialRampToValueAtTime(0.001, now + (tempoMs / 1000) * 0.92);
 
         osc.connect(filter);
@@ -94,185 +144,319 @@ export class SoundEngine {
         osc.stop(now + tempoMs / 1000);
       }
 
-      // Space synth arpeggio layer
+      // Cosmic synth arpeggio
       if (step % 2 === 0) {
-        const arpFreq = arpNotes[(Math.floor(step / 2)) % arpNotes.length] * (mode === 'boss' ? 1.122 : 1.0);
+        const notes = mode === 'boss' ? arpBoss : arpCombat;
+        const arpFreq = notes[Math.floor(step / 2) % notes.length];
         const osc2 = this.ctx.createOscillator();
         const gain2 = this.ctx.createGain();
-        osc2.type = 'sine';
+        osc2.type = mode === 'boss' ? 'sawtooth' : 'triangle';
         osc2.frequency.setValueAtTime(arpFreq, now);
+        const filt2 = this.ctx.createBiquadFilter();
+        filt2.type = 'lowpass';
+        filt2.frequency.setValueAtTime(1600, now);
         gain2.gain.setValueAtTime(0.001, now);
-        gain2.gain.linearRampToValueAtTime(mode === 'menu' ? 0.07 : 0.09, now + 0.02);
+        gain2.gain.linearRampToValueAtTime(mode === 'menu' ? 0.06 : 0.08, now + 0.015);
         gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
-        osc2.connect(gain2);
+        osc2.connect(filt2);
+        filt2.connect(gain2);
         gain2.connect(this.bgmGain);
         osc2.start(now);
         osc2.stop(now + 0.24);
       }
 
-      // Subtle kick pulse in combat / boss
-      if (mode !== 'menu' && step % 4 === 0) {
-        const kick = this.ctx.createOscillator();
-        const kg = this.ctx.createGain();
-        kick.type = 'sine';
-        kick.frequency.setValueAtTime(115, now);
-        kick.frequency.exponentialRampToValueAtTime(34, now + 0.11);
-        kg.gain.setValueAtTime(0.28, now);
-        kg.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
-        kick.connect(kg);
-        kg.connect(this.bgmGain);
-        kick.start(now);
-        kick.stop(now + 0.14);
+      // Punchy combat drums (kick + crisp snare + hi-hat)
+      if (mode !== 'menu') {
+        if (step % 4 === 0) {
+          const kick = this.ctx.createOscillator();
+          const kg = this.ctx.createGain();
+          kick.type = 'sine';
+          kick.frequency.setValueAtTime(135, now);
+          kick.frequency.exponentialRampToValueAtTime(34, now + 0.11);
+          kg.gain.setValueAtTime(0.32, now);
+          kg.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+          kick.connect(kg);
+          kg.connect(this.bgmGain);
+          kick.start(now);
+          kick.stop(now + 0.14);
+        }
+        if (step % 8 === 4) {
+          this._playNoiseBurst(0.11, 'bandpass', 1800, 750, 0.14, this.bgmGain);
+        }
+        if (step % 2 === 1) {
+          this._playNoiseBurst(0.035, 'highpass', 7200, 7200, 0.045, this.bgmGain);
+        }
       }
     }, tempoMs);
   }
 
+  /**
+   * Layered punchy laser shot with organic micro-pitch variation + crisp transient snap!
+   */
   playLaser(heavy = false, pitchOffset = 0) {
     if (!this.ctx || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;
+    const jitter = (Math.random() - 0.5) * 60;
+
+    // Main laser pitch drop
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = heavy ? 'sawtooth' : 'triangle';
-    const startFreq = (heavy ? 540 : 880) + pitchOffset;
-    const endFreq = heavy ? 140 : 240;
+    const startFreq = (heavy ? 660 : 1080) + pitchOffset + jitter;
+    const endFreq = heavy ? 145 : 270;
     osc.frequency.setValueAtTime(startFreq, now);
-    osc.frequency.exponentialRampToValueAtTime(endFreq, now + (heavy ? 0.12 : 0.075));
+    osc.frequency.exponentialRampToValueAtTime(endFreq, now + (heavy ? 0.11 : 0.075));
 
-    gain.gain.setValueAtTime(heavy ? 0.14 : 0.095, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + (heavy ? 0.13 : 0.08));
+    const filt = this.ctx.createBiquadFilter();
+    filt.type = 'lowpass';
+    filt.frequency.setValueAtTime(heavy ? 2400 : 3800, now);
 
-    osc.connect(gain);
+    gain.gain.setValueAtTime(heavy ? 0.13 : 0.09, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + (heavy ? 0.115 : 0.08));
+
+    osc.connect(filt);
+    filt.connect(gain);
     gain.connect(this.sfxGain);
     osc.start(now);
-    osc.stop(now + 0.14);
+    osc.stop(now + 0.125);
+
+    // Subtle crisp punch transient click
+    const click = this.ctx.createOscillator();
+    const cg = this.ctx.createGain();
+    click.type = 'sine';
+    click.frequency.setValueAtTime(heavy ? 260 : 420, now);
+    click.frequency.exponentialRampToValueAtTime(75, now + 0.035);
+    cg.gain.setValueAtTime(0.08, now);
+    cg.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+    click.connect(cg);
+    cg.connect(this.sfxGain);
+    click.start(now);
+    click.stop(now + 0.045);
   }
 
+  /**
+   * Addictive jet-whoosh + lock-on chirp for Homing Seeker Missiles!
+   */
   playMissile() {
     if (!this.ctx || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;
+    this._playNoiseBurst(0.26, 'bandpass', 650, 2600, 0.22);
+
     const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
+    const g = this.ctx.createGain();
     osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(220, now);
-    osc.frequency.exponentialRampToValueAtTime(640, now + 0.16);
-    gain.gain.setValueAtTime(0.09, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
-    osc.connect(gain);
-    gain.connect(this.sfxGain);
+    osc.frequency.setValueAtTime(240, now);
+    osc.frequency.exponentialRampToValueAtTime(780, now + 0.16);
+    g.gain.setValueAtTime(0.09, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+    osc.connect(g);
+    g.connect(this.sfxGain);
     osc.start(now);
-    osc.stop(now + 0.19);
+    osc.stop(now + 0.21);
   }
 
+  /**
+   * Electromagnetic hyper-snap crack for Piercing Railgun Lance!
+   */
   playRailgun() {
     if (!this.ctx || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;
+
     const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = 'square';
-    osc.frequency.setValueAtTime(1250, now);
-    osc.frequency.exponentialRampToValueAtTime(110, now + 0.24);
-    gain.gain.setValueAtTime(0.16, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
-    osc.connect(gain);
-    gain.connect(this.sfxGain);
+    const g = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(1950, now);
+    osc.frequency.exponentialRampToValueAtTime(95, now + 0.26);
+    g.gain.setValueAtTime(0.18, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+    osc.connect(g);
+    g.connect(this.sfxGain);
     osc.start(now);
-    osc.stop(now + 0.27);
+    osc.stop(now + 0.29);
+
+    // Metallic high harmonic ping
+    const ping = this.ctx.createOscillator();
+    const pg = this.ctx.createGain();
+    ping.type = 'sine';
+    ping.frequency.setValueAtTime(2400, now);
+    ping.frequency.exponentialRampToValueAtTime(880, now + 0.18);
+    pg.gain.setValueAtTime(0.11, now);
+    pg.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+    ping.connect(pg);
+    pg.connect(this.sfxGain);
+    ping.start(now);
+    ping.stop(now + 0.21);
+
+    this._playNoiseBurst(0.16, 'highpass', 1600, 4200, 0.16);
   }
 
-  playHit() {
+  /**
+   * Crackling high-voltage electric arc ZZZAP for Chain-Lightning Tesla!
+   */
+  playTesla() {
     if (!this.ctx || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;
+
+    for (let i = 0; i < 3; i++) {
+      const t = now + i * 0.045;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'square';
+      const base = 920 + i * 310 + Math.random() * 240;
+      osc.frequency.setValueAtTime(base, t);
+      osc.frequency.exponentialRampToValueAtTime(base * 0.35, t + 0.055);
+      g.gain.setValueAtTime(0.095, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
+      osc.connect(g);
+      g.connect(this.sfxGain);
+      osc.start(t);
+      osc.stop(t + 0.065);
+    }
+    this._playNoiseBurst(0.18, 'bandpass', 3600, 1200, 0.16);
+  }
+
+  /**
+   * Deep heavy plasma mortar launch thump for Nova Cluster Bombs!
+   */
+  playPlasmaBomb() {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const now = this.ctx.currentTime;
+
+    const sub = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    sub.type = 'triangle';
+    sub.frequency.setValueAtTime(280, now);
+    sub.frequency.exponentialRampToValueAtTime(58, now + 0.24);
+    g.gain.setValueAtTime(0.26, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+    sub.connect(g);
+    g.connect(this.sfxGain);
+    sub.start(now);
+    sub.stop(now + 0.27);
+
+    this._playNoiseBurst(0.16, 'lowpass', 1200, 260, 0.18);
+  }
+
+  /**
+   * Crisp arcade hit-confirm tick (throttled slightly so rapid beams sound crisp, never muddy!)
+   */
+  playHit(combo = 0) {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const now = this.ctx.currentTime;
+    if (now - this.lastHitTime < 0.032) return;
+    this.lastHitTime = now;
+
+    const pitchBoost = Math.min(480, combo * 24);
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
-    osc.type = 'square';
-    osc.frequency.setValueAtTime(320, now);
-    osc.frequency.exponentialRampToValueAtTime(120, now + 0.045);
-    gain.gain.setValueAtTime(0.06, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(520 + pitchBoost, now);
+    osc.frequency.exponentialRampToValueAtTime(190, now + 0.042);
+    gain.gain.setValueAtTime(0.075, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.048);
     osc.connect(gain);
     gain.connect(this.sfxGain);
     osc.start(now);
-    osc.stop(now + 0.055);
+    osc.stop(now + 0.052);
+  }
+
+  /**
+   * Juicy dopamine combo-climbing kill confirm chime!
+   */
+  playKillConfirm(combo = 1) {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const now = this.ctx.currentTime;
+    const scale = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.5];
+    const freq = scale[Math.min(scale.length - 1, Math.max(0, combo - 1))];
+
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, now);
+    osc.frequency.exponentialRampToValueAtTime(freq * 1.25, now + 0.09);
+    g.gain.setValueAtTime(0.11, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+    osc.connect(g);
+    g.connect(this.sfxGain);
+    osc.start(now);
+    osc.stop(now + 0.12);
   }
 
   playExplosion(big = false) {
     if (!this.ctx || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;
-    const duration = big ? 0.65 : 0.26;
+    const dur = big ? 0.68 : 0.3;
 
-    // White noise burst through lowpass filter
-    const bufferSize = Math.floor(this.ctx.sampleRate * duration);
-    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) {
-      data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufferSize, 1.4);
-    }
-    const noise = this.ctx.createBufferSource();
-    noise.buffer = buffer;
+    // Punchy crackle + rumble noise
+    this._playNoiseBurst(dur, 'lowpass', big ? 1300 : 1600, 70, big ? 0.42 : 0.24);
 
-    const filter = this.ctx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(big ? 900 : 1200, now);
-    filter.frequency.exponentialRampToValueAtTime(90, now + duration);
-
-    const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(big ? 0.36 : 0.18, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
-
-    noise.connect(filter);
-    filter.connect(gain);
-    gain.connect(this.sfxGain);
-    noise.start(now);
-
-    // Sub-bass boom
+    // Chest-thumping sub-bass drop
     const sub = this.ctx.createOscillator();
-    const subGain = this.ctx.createGain();
+    const sg = this.ctx.createGain();
     sub.type = 'sine';
-    sub.frequency.setValueAtTime(big ? 110 : 140, now);
-    sub.frequency.exponentialRampToValueAtTime(28, now + duration * 0.85);
-    subGain.gain.setValueAtTime(big ? 0.35 : 0.16, now);
-    subGain.gain.exponentialRampToValueAtTime(0.001, now + duration * 0.9);
-    sub.connect(subGain);
-    subGain.connect(this.sfxGain);
+    sub.frequency.setValueAtTime(big ? 135 : 165, now);
+    sub.frequency.exponentialRampToValueAtTime(26, now + dur * 0.85);
+    sg.gain.setValueAtTime(big ? 0.44 : 0.24, now);
+    sg.gain.exponentialRampToValueAtTime(0.001, now + dur * 0.92);
+    sub.connect(sg);
+    sg.connect(this.sfxGain);
     sub.start(now);
-    sub.stop(now + duration);
+    sub.stop(now + dur);
+  }
+
+  /**
+   * Epic multi-stage chain detonation when a Sector Boss explodes!
+   */
+  playBossExplosion() {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    this.playExplosion(true);
+    setTimeout(() => this.playExplosion(false), 160);
+    setTimeout(() => this.playExplosion(true), 340);
+    setTimeout(() => this.playPickup(true), 620);
   }
 
   playPickup(isUpgrade = false) {
     if (!this.ctx || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;
-    const notes = isUpgrade ? [523.25, 659.25, 783.99, 1046.5] : [587.33, 880];
+    const notes = isUpgrade
+      ? [523.25, 659.25, 783.99, 1046.5, 1318.5]
+      : [659.25, 987.77];
+
     notes.forEach((freq, i) => {
+      const t = now + i * 0.058;
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(freq, now + i * 0.065);
-      gain.gain.setValueAtTime(0.14, now + i * 0.065);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.065 + 0.18);
+      osc.type = isUpgrade ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(isUpgrade ? 0.16 : 0.12, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + (isUpgrade ? 0.28 : 0.16));
       osc.connect(gain);
       gain.connect(this.sfxGain);
-      osc.start(now + i * 0.065);
-      osc.stop(now + i * 0.065 + 0.2);
+      osc.start(t);
+      osc.stop(t + 0.3);
     });
   }
 
   playUltimate() {
     if (!this.ctx || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;
-    // Rising hyper-charge chord + boom
-    [165, 220, 330, 440].forEach((freq) => {
+
+    // Dramatic hyper-reactor power chord surge
+    [110, 165, 220, 330, 440].forEach((freq) => {
       const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
+      const g = this.ctx.createGain();
       osc.type = 'sawtooth';
       osc.frequency.setValueAtTime(freq * 0.5, now);
-      osc.frequency.exponentialRampToValueAtTime(freq * 2.0, now + 0.55);
-      gain.gain.setValueAtTime(0.08, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.75);
-      osc.connect(gain);
-      gain.connect(this.sfxGain);
+      osc.frequency.exponentialRampToValueAtTime(freq * 2.2, now + 0.52);
+      g.gain.setValueAtTime(0.085, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.85);
+      osc.connect(g);
+      g.connect(this.sfxGain);
       osc.start(now);
-      osc.stop(now + 0.78);
+      osc.stop(now + 0.88);
     });
+
+    this._playNoiseBurst(0.75, 'bandpass', 400, 2800, 0.34);
     this.playExplosion(true);
   }
 
@@ -280,18 +464,18 @@ export class SoundEngine {
     if (!this.ctx || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;
     for (let i = 0; i < 3; i++) {
-      const start = now + i * 0.42;
+      const start = now + i * 0.38;
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
       osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(420, start);
-      osc.frequency.linearRampToValueAtTime(240, start + 0.3);
-      gain.gain.setValueAtTime(0.14, start);
-      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.34);
+      osc.frequency.setValueAtTime(480, start);
+      osc.frequency.linearRampToValueAtTime(220, start + 0.28);
+      gain.gain.setValueAtTime(0.15, start);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.32);
       osc.connect(gain);
       gain.connect(this.sfxGain);
       osc.start(start);
-      osc.stop(start + 0.36);
+      osc.stop(start + 0.34);
     }
   }
 
@@ -301,14 +485,15 @@ export class SoundEngine {
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(190, now);
-    osc.frequency.exponentialRampToValueAtTime(60, now + 0.22);
-    gain.gain.setValueAtTime(0.24, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+    osc.frequency.setValueAtTime(210, now);
+    osc.frequency.exponentialRampToValueAtTime(52, now + 0.24);
+    gain.gain.setValueAtTime(0.28, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
     osc.connect(gain);
     gain.connect(this.sfxGain);
     osc.start(now);
-    osc.stop(now + 0.25);
+    osc.stop(now + 0.28);
+    this._playNoiseBurst(0.18, 'lowpass', 900, 160, 0.22);
   }
 
   playUI() {
@@ -317,9 +502,9 @@ export class SoundEngine {
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(720, now);
-    osc.frequency.exponentialRampToValueAtTime(980, now + 0.055);
-    gain.gain.setValueAtTime(0.08, now);
+    osc.frequency.setValueAtTime(760, now);
+    osc.frequency.exponentialRampToValueAtTime(1080, now + 0.055);
+    gain.gain.setValueAtTime(0.09, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
     osc.connect(gain);
     gain.connect(this.sfxGain);

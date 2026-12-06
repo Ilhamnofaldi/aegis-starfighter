@@ -30,7 +30,9 @@ export class VFXManager {
     this.scene = scene;
     this.particles = [];
     this.shockwaves = [];
+    this.lightningArcs = [];
     this.nebulaSprites = [];
+    this.nebulaTextures = [];
     this.asteroids = [];
     this.starPoints = null;
     this.starSpeed = 1.0;
@@ -53,7 +55,7 @@ export class VFXManager {
       this.scene.remove(this.starPoints);
       this.starPoints.geometry.dispose();
     }
-    const count = 1300;
+    const count = 1350;
     const positions = new Float32Array(count * 3);
     const colors = new Float32Array(count * 3);
 
@@ -88,17 +90,19 @@ export class VFXManager {
   applyTheme(theme) {
     this.starSpeed = theme.starSpeed || 1.0;
 
-    // Clear old nebula sprites
     for (const s of this.nebulaSprites) {
       this.scene.remove(s);
-      s.material.map?.dispose();
       s.material.dispose();
     }
+    for (const tex of this.nebulaTextures) {
+      tex.dispose();
+    }
     this.nebulaSprites = [];
+    this.nebulaTextures = [];
 
-    // Spawn layered cosmic nebula clouds beneath & behind the combat plane
     const tex1 = makeGlowTexture(theme.nebulaPrimary || 0x265cff);
     const tex2 = makeGlowTexture(theme.nebulaSecondary || 0x9b2cff);
+    this.nebulaTextures.push(tex1, tex2);
     const cloudCount = this.graphicsQuality === 'low' ? 6 : 12;
 
     for (let i = 0; i < cloudCount; i++) {
@@ -123,7 +127,6 @@ export class VFXManager {
       this.nebulaSprites.push(sprite);
     }
 
-    // Clear & rebuild background 3D asteroids
     for (const ast of this.asteroids) {
       this.scene.remove(ast.mesh);
       ast.mesh.geometry.dispose();
@@ -139,7 +142,6 @@ export class VFXManager {
     for (let i = 0; i < astCount; i++) {
       const radius = 0.8 + Math.random() * 2.2;
       const mesh = buildAsteroidMesh(theme.asteroidColor || 0x565c6b, radius);
-      // Keep asteroids mostly below or off to the sides so they add gorgeous 3D depth without cluttering hitboxes
       const sideBias = Math.random() < 0.65 ? -4.5 - Math.random() * 12 : -2.5 - Math.random() * 6;
       mesh.position.set(
         (Math.random() - 0.5) * 65,
@@ -157,7 +159,7 @@ export class VFXManager {
   }
 
   addShake(amount) {
-    this.shakeIntensity = Math.min(1.8, this.shakeIntensity + amount);
+    this.shakeIntensity = Math.min(2.0, this.shakeIntensity + amount);
   }
 
   getShakeOffset(dt, enabled = true) {
@@ -175,7 +177,7 @@ export class VFXManager {
 
   spawnExplosion(position, color = 0xff7722, scale = 1.0) {
     const countBase = this.graphicsQuality === 'low' ? 10 : this.graphicsQuality === 'medium' ? 18 : 26;
-    const count = Math.round(countBase * Math.min(2.2, scale));
+    const count = Math.round(countBase * Math.min(2.4, scale));
 
     for (let i = 0; i < count; i++) {
       const mat = new THREE.MeshBasicMaterial({
@@ -207,7 +209,7 @@ export class VFXManager {
       });
     }
 
-    this.spawnShockwave(position, color, scale * 1.6);
+    this.spawnShockwave(position, color, scale * 1.85);
   }
 
   spawnHitSparks(position, color = 0x55eeff) {
@@ -259,8 +261,52 @@ export class VFXManager {
     });
   }
 
+  /**
+   * Renders a jagged 3D glowing Chain-Lightning Tesla Arc between two world positions!
+   */
+  spawnLightningArc(startPos, endPos, color = 0xbb6bff) {
+    const segments = 7;
+    const pts = [];
+    for (let i = 0; i <= segments; i++) {
+      const t = i / segments;
+      const p = new THREE.Vector3().lerpVectors(startPos, endPos, t);
+      if (i > 0 && i < segments) {
+        p.x += (Math.random() - 0.5) * 1.4;
+        p.y += (Math.random() - 0.5) * 0.9;
+        p.z += (Math.random() - 0.5) * 1.1;
+      }
+      pts.push(p);
+    }
+
+    const geo = new THREE.BufferGeometry().setFromPoints(pts);
+    const mat = new THREE.LineBasicMaterial({
+      color,
+      transparent: true,
+      opacity: 1.0,
+      blending: THREE.AdditiveBlending
+    });
+    const line = new THREE.Line(geo, mat);
+    this.scene.add(line);
+
+    // Second inner white core arc
+    const coreMat = new THREE.LineBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.9,
+      blending: THREE.AdditiveBlending
+    });
+    const coreLine = new THREE.Line(geo.clone(), coreMat);
+    coreLine.position.y += 0.08;
+    this.scene.add(coreLine);
+
+    this.lightningArcs.push({
+      lines: [line, coreLine],
+      life: 0.22,
+      maxLife: 0.22
+    });
+  }
+
   update(dt, warpFactor = 1.0) {
-    // Scroll starfield
     if (this.starPoints) {
       const pos = this.starPoints.geometry.attributes.position;
       const moveZ = 34 * this.starSpeed * warpFactor * dt;
@@ -275,7 +321,6 @@ export class VFXManager {
       pos.needsUpdate = true;
     }
 
-    // Drift nebulae
     for (const s of this.nebulaSprites) {
       s.position.z += s.userData.speed * warpFactor * dt;
       if (s.position.z > 45) {
@@ -284,7 +329,6 @@ export class VFXManager {
       }
     }
 
-    // Drift asteroids
     for (const ast of this.asteroids) {
       ast.mesh.position.z += ast.speed * warpFactor * dt;
       ast.mesh.rotation.x += ast.rotX * dt;
@@ -295,7 +339,6 @@ export class VFXManager {
       }
     }
 
-    // Update explosion particles
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
       p.life -= dt;
@@ -314,7 +357,6 @@ export class VFXManager {
       p.mesh.scale.multiplyScalar(0.96);
     }
 
-    // Update shockwaves
     for (let i = this.shockwaves.length - 1; i >= 0; i--) {
       const s = this.shockwaves[i];
       s.life -= dt;
@@ -329,6 +371,24 @@ export class VFXManager {
       s.mesh.scale.set(sc, sc, sc);
       s.mesh.material.opacity = (1 - prog) * 0.85;
     }
+
+    for (let i = this.lightningArcs.length - 1; i >= 0; i--) {
+      const arc = this.lightningArcs[i];
+      arc.life -= dt;
+      if (arc.life <= 0) {
+        for (const l of arc.lines) {
+          this.scene.remove(l);
+          l.geometry.dispose();
+          l.material.dispose();
+        }
+        this.lightningArcs.splice(i, 1);
+        continue;
+      }
+      const ratio = arc.life / arc.maxLife;
+      for (const l of arc.lines) {
+        l.material.opacity = ratio;
+      }
+    }
   }
 
   clearEffects() {
@@ -342,5 +402,13 @@ export class VFXManager {
       s.mesh.material.dispose();
     }
     this.shockwaves = [];
+    for (const arc of this.lightningArcs) {
+      for (const l of arc.lines) {
+        this.scene.remove(l);
+        l.geometry.dispose();
+        l.material.dispose();
+      }
+    }
+    this.lightningArcs = [];
   }
 }

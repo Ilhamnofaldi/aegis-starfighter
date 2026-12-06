@@ -15,8 +15,11 @@ export class WeaponSystem {
     this.fireTimer = 0;
     this.missileTimer = 0;
     this.railTimer = 0;
+    this.teslaTimer = 0;
+    this.bombTimer = 0;
     this.droneFireTimer = 0;
     this.overdriveTimer = 0;
+    this.bonusMissiles = 0; // Permanent in-run bonus missiles from Orange Missile Pod drops!
 
     this.weaponXp = 0;
     this.currentTier = WEAPON_TIERS[0];
@@ -26,18 +29,20 @@ export class WeaponSystem {
     this.ultTickTimer = 0;
     this.ultType = 'nova_barrage';
 
-    // Shared geometries
+    // Shared projectile geometries
     this.boltGeo = new THREE.CapsuleGeometry(0.11, 0.85, 4, 8);
     this.boltGeo.rotateX(Math.PI / 2);
 
-    this.lanceGeo = new THREE.CylinderGeometry(0.08, 0.14, 1.4, 8);
+    this.lanceGeo = new THREE.CylinderGeometry(0.08, 0.15, 1.5, 8);
     this.lanceGeo.rotateX(Math.PI / 2);
 
-    this.missileGeo = new THREE.ConeGeometry(0.16, 0.9, 6);
+    this.missileGeo = new THREE.ConeGeometry(0.2, 1.15, 6);
     this.missileGeo.rotateX(-Math.PI / 2);
 
-    this.railGeo = new THREE.CylinderGeometry(0.16, 0.16, 4.2, 8);
+    this.railGeo = new THREE.CylinderGeometry(0.18, 0.18, 4.8, 8);
     this.railGeo.rotateX(Math.PI / 2);
+
+    this.bombGeo = new THREE.IcosahedronGeometry(0.46, 0);
   }
 
   reset(shipDef, startingXp = 0) {
@@ -50,9 +55,12 @@ export class WeaponSystem {
     this.currentTier = getWeaponTierForXp(this.weaponXp);
     this.fireTimer = 0;
     this.missileTimer = 0.5;
-    this.railTimer = 0.5;
+    this.railTimer = 0.6;
+    this.teslaTimer = 0.7;
+    this.bombTimer = 0.9;
     this.droneFireTimer = 0.3;
     this.overdriveTimer = 0;
+    this.bonusMissiles = 0;
     this.ultActive = false;
     this.ultTimer = 0;
     this.ultType = shipDef.ultimate.type;
@@ -73,8 +81,52 @@ export class WeaponSystem {
     return Math.min(1, Math.max(0, (this.weaponXp - currReq) / (nextReq - currReq)));
   }
 
-  activateOverdrive(duration = 7.0) {
+  activateOverdrive(duration = 8.0) {
     this.overdriveTimer = Math.max(this.overdriveTimer, duration);
+  }
+
+  /**
+   * Instant lethal special drop: Launches a massive 10-missile swarm + adds +1 bonus missile to future salvos!
+   */
+  triggerMissileSwarm(playerPos, enemies, permanentDamageMult = 1.0) {
+    this.bonusMissiles = Math.min(4, this.bonusMissiles + 1);
+    const dmg = 38 * this.shipDef.stats.damage * this.currentTier.damageMult * permanentDamageMult;
+    for (let i = 0; i < 10; i++) {
+      const spread = ((i / 9) - 0.5) * 4.2;
+      this._spawnMissile(
+        new THREE.Vector3(playerPos.x + spread, 0, playerPos.z - 0.4),
+        spread * 6.5,
+        dmg,
+        enemies
+      );
+    }
+    this.sound.playMissile();
+    this.vfx.spawnShockwave(playerPos, 0xff8c1a, 6.5);
+  }
+
+  /**
+   * Instant lethal special drop: Fires 3 heavy Nova Cluster Plasma Bombs!
+   */
+  triggerNovaBombSalvo(playerPos, permanentDamageMult = 1.0) {
+    const dmg = 65 * this.shipDef.stats.damage * this.currentTier.damageMult * permanentDamageMult;
+    [-6, 0, 6].forEach((vx) => {
+      this._spawnClusterBomb(
+        new THREE.Vector3(playerPos.x + vx * 0.2, 0, playerPos.z - 1.6),
+        vx,
+        -30,
+        dmg
+      );
+    });
+    this.sound.playPlasmaBomb();
+    this.vfx.spawnShockwave(playerPos, 0xff3864, 7.0);
+  }
+
+  /**
+   * Instant lethal special drop: Chain-Lightning EMP Storm zapping up to 6 targets on screen!
+   */
+  triggerTeslaStorm(playerPos, enemies, permanentDamageMult = 1.0) {
+    const dmg = 58 * this.shipDef.stats.damage * this.currentTier.damageMult * permanentDamageMult;
+    return this._fireChainTesla(playerPos, enemies, 6, dmg);
   }
 
   activateUltimate(playerPos, enemies) {
@@ -83,13 +135,11 @@ export class WeaponSystem {
     this.ultTimer = this.shipDef.ultimate.duration;
     this.ultTickTimer = 0;
     this.sound.playUltimate();
-    this.vfx.addShake(1.2);
-    this.vfx.spawnShockwave(playerPos, this.shipDef.colors.ultColor, 14);
+    this.vfx.addShake(1.3);
+    this.vfx.spawnShockwave(playerPos, this.shipDef.colors.ultColor, 15);
 
-    // Build visual hyper-beams attached to player position
     this.clearUltBeams();
     if (this.ultType === 'nova_barrage') {
-      // Twin massive cyan-gold rail beams + 18 homing warheads
       [-0.85, 0.85].forEach((offsetX) => {
         const beamMat = new THREE.MeshBasicMaterial({
           color: 0x38e8ff,
@@ -102,9 +152,9 @@ export class WeaponSystem {
           transparent: true,
           opacity: 0.95
         });
-        const outer = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.72, 65, 12, 1, true), beamMat);
+        const outer = new THREE.Mesh(new THREE.CylinderGeometry(0.66, 0.78, 65, 12, 1, true), beamMat);
         outer.rotation.x = Math.PI / 2;
-        const inner = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 65, 10, 1, true), coreMat);
+        const inner = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.3, 65, 10, 1, true), coreMat);
         inner.rotation.x = Math.PI / 2;
         const grp = new THREE.Group();
         grp.add(outer);
@@ -114,24 +164,22 @@ export class WeaponSystem {
         this.ultBeams.push(grp);
       });
 
-      // Immediate wave of 12 homing warheads!
-      for (let i = 0; i < 12; i++) {
-        const spread = ((i / 11) - 0.5) * 3.6;
+      for (let i = 0; i < 14; i++) {
+        const spread = ((i / 13) - 0.5) * 4.0;
         this._spawnMissile(
           new THREE.Vector3(playerPos.x + spread, 0, playerPos.z - 0.5),
-          spread * 5.5,
-          55,
+          spread * 5.8,
+          62,
           enemies
         );
       }
     } else {
-      // VIPER-X: ION TEMPEST OVERDRIVE — Sweeping twin ion blades + phase shield dome
       const dome = new THREE.Mesh(
         new THREE.SphereGeometry(2.8, 20, 14),
         new THREE.MeshBasicMaterial({
           color: 0x00f6ff,
           transparent: true,
-          opacity: 0.25,
+          opacity: 0.26,
           wireframe: true,
           blending: THREE.AdditiveBlending
         })
@@ -140,14 +188,14 @@ export class WeaponSystem {
       this.scene.add(dome);
       this.ultBeams.push(dome);
 
-      [-1.5, 0, 1.5].forEach((offsetX, idx) => {
+      [-1.6, 0, 1.6].forEach((offsetX, idx) => {
         const beamMat = new THREE.MeshBasicMaterial({
           color: idx === 1 ? 0xffffff : 0x00f2ff,
           transparent: true,
-          opacity: 0.82,
+          opacity: 0.84,
           blending: THREE.AdditiveBlending
         });
-        const mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.55, 65, 10, 1, true), beamMat);
+        const mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.58, 65, 10, 1, true), beamMat);
         mesh.rotation.x = Math.PI / 2;
         mesh.userData.offsetX = offsetX;
         mesh.userData.sweepIndex = idx;
@@ -171,7 +219,7 @@ export class WeaponSystem {
 
     for (let i = 0; i < this.drones.length; i++) {
       const side = i === 0 ? -1 : 1;
-      const targetX = playerPos.x + side * 3.0 + Math.sin(elapsed * 4 + i * Math.PI) * 0.25;
+      const targetX = playerPos.x + side * 3.15 + Math.sin(elapsed * 4 + i * Math.PI) * 0.25;
       const targetZ = playerPos.z + 0.4 + Math.cos(elapsed * 4 + i * Math.PI) * 0.35;
       this.drones[i].position.lerp(new THREE.Vector3(targetX, 0.3, targetZ), 0.18);
       this.drones[i].rotation.y += 0.08;
@@ -191,19 +239,36 @@ export class WeaponSystem {
       vx,
       vz,
       damage,
-      radius: style === 'rail' ? 0.75 : 0.48,
+      radius: style === 'rail' ? 0.82 : 0.5,
       piercing,
       hitIds: new Set(),
-      isMissile: false,
+      kind: style === 'rail' ? 'rail' : 'bolt',
+      splashRadius: 0,
       life: 2.2
     });
   }
 
   _spawnMissile(pos, vx, damage, enemies) {
-    const mat = new THREE.MeshBasicMaterial({ color: 0xffaa2b });
-    const mesh = new THREE.Mesh(this.missileGeo, mat);
-    mesh.position.copy(pos);
-    this.scene.add(mesh);
+    const grp = new THREE.Group();
+    const body = new THREE.Mesh(
+      this.missileGeo,
+      new THREE.MeshBasicMaterial({ color: 0xffaa2b })
+    );
+    const tail = new THREE.Mesh(
+      new THREE.ConeGeometry(0.14, 0.75, 6),
+      new THREE.MeshBasicMaterial({
+        color: 0xff4518,
+        transparent: true,
+        opacity: 0.85,
+        blending: THREE.AdditiveBlending
+      })
+    );
+    tail.rotation.x = Math.PI / 2;
+    tail.position.z = 0.72;
+    grp.add(body);
+    grp.add(tail);
+    grp.position.copy(pos);
+    this.scene.add(grp);
 
     let target = null;
     if (enemies && enemies.length > 0) {
@@ -211,18 +276,111 @@ export class WeaponSystem {
     }
 
     this.bullets.push({
-      mesh,
+      mesh: grp,
       vx,
-      vz: -22,
+      vz: -24,
       damage,
-      radius: 0.72,
+      radius: 0.8,
       piercing: false,
       hitIds: new Set(),
-      isMissile: true,
+      kind: 'missile',
+      splashRadius: 4.2,
       target,
-      speed: 44,
+      speed: 47,
       life: 3.4
     });
+  }
+
+  _spawnClusterBomb(pos, vx, vz, damage) {
+    const grp = new THREE.Group();
+    const core = new THREE.Mesh(
+      this.bombGeo,
+      new THREE.MeshBasicMaterial({ color: 0xff3b6e })
+    );
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(0.62, 0.07, 6, 14),
+      new THREE.MeshBasicMaterial({ color: 0xffd24c })
+    );
+    ring.rotation.x = Math.PI / 2;
+    grp.add(core);
+    grp.add(ring);
+    grp.position.copy(pos);
+    this.scene.add(grp);
+
+    this.bullets.push({
+      mesh: grp,
+      vx,
+      vz,
+      damage,
+      radius: 0.95,
+      piercing: false,
+      hitIds: new Set(),
+      kind: 'cluster_bomb',
+      splashRadius: 6.4,
+      life: 2.5
+    });
+  }
+
+  /**
+   * Called on Cluster Bomb detonation to burst into 6 radial shrapnel plasma bolts!
+   */
+  spawnClusterShrapnel(origin, baseDamage) {
+    for (let i = 0; i < 6; i++) {
+      const ang = (i / 6) * Math.PI * 2 + 0.25;
+      const spd = 38;
+      this._spawnBullet(
+        new THREE.Vector3(origin.x, 0, origin.z),
+        Math.sin(ang) * spd,
+        Math.cos(ang) * spd,
+        baseDamage * 0.55,
+        0xffc842,
+        'bolt',
+        false
+      );
+    }
+    this.vfx.spawnExplosion(origin, 0xff4778, 1.5);
+    this.sound.playExplosion(false);
+  }
+
+  _fireChainTesla(playerPos, enemies, maxChains, damage) {
+    const living = enemies.filter((e) => !e.dead && e.mesh.position.z > -40);
+    if (living.length === 0) return [];
+
+    // Sort by distance from player
+    const sorted = [...living].sort(
+      (a, b) => a.mesh.position.distanceToSquared(playerPos) - b.mesh.position.distanceToSquared(playerPos)
+    );
+
+    const hits = [];
+    const visited = new Set();
+    let fromPos = new THREE.Vector3(playerPos.x, 0.2, playerPos.z - 1.5);
+    let current = sorted[0];
+
+    for (let step = 0; step < maxChains && current; step++) {
+      visited.add(current.id);
+      this.vfx.spawnLightningArc(fromPos, current.mesh.position, 0xc76bff);
+      this.vfx.spawnHitSparks(current.mesh.position, 0xd99bff);
+      hits.push({ enemy: current, damage: damage * (step === 0 ? 1.0 : 0.8) });
+
+      fromPos = current.mesh.position.clone();
+      // Find closest unvisited enemy within 18 units for chain jump!
+      let nextBest = null;
+      let nextDist = 18 * 18;
+      for (const cand of living) {
+        if (visited.has(cand.id)) continue;
+        const d2 = cand.mesh.position.distanceToSquared(fromPos);
+        if (d2 < nextDist) {
+          nextDist = d2;
+          nextBest = cand;
+        }
+      }
+      current = nextBest;
+    }
+
+    if (hits.length > 0) {
+      this.sound.playTesla();
+    }
+    return hits;
   }
 
   update(dt, elapsed, playerPos, isFiring, enemies, permanentDamageMult = 1.0) {
@@ -239,30 +397,34 @@ export class WeaponSystem {
     this.fireTimer -= dt;
     this.missileTimer -= dt;
     this.railTimer -= dt;
+    this.teslaTimer -= dt;
+    this.bombTimer -= dt;
     this.droneFireTimer -= dt;
 
-    // Regular firing (and boosted firing during ultimate!)
+    const instantDamageEvents = [];
+
     if (isFiring || this.ultActive) {
+      // 1. Primary Plasma / Ion Blasters
       if (this.fireTimer <= 0) {
         this.fireTimer = tier.fireInterval / fireRateMult;
         const streams = tier.streams;
-        const speed = this.shipDef.id === 'viper' ? 66 : 58;
+        const speed = this.shipDef.id === 'viper' ? 68 : 60;
         const style = this.shipDef.weaponStyle.projectileShape;
         const mainColor = this.overdriveTimer > 0 ? 0xff62e8 : this.shipDef.colors.bulletColor;
 
         if (streams === 2) {
-          const offset = this.shipDef.id === 'viper' ? 1.25 : 0.75;
-          this._spawnBullet(new THREE.Vector3(playerPos.x - offset, 0, playerPos.z - 1.5), -tier.spreadAngle * 14, -speed, baseDmg, mainColor, style);
-          this._spawnBullet(new THREE.Vector3(playerPos.x + offset, 0, playerPos.z - 1.5), tier.spreadAngle * 14, -speed, baseDmg, mainColor, style);
+          const offset = this.shipDef.id === 'viper' ? 1.48 : 0.76;
+          this._spawnBullet(new THREE.Vector3(playerPos.x - offset, 0, playerPos.z - 1.6), -tier.spreadAngle * 14, -speed, baseDmg, mainColor, style);
+          this._spawnBullet(new THREE.Vector3(playerPos.x + offset, 0, playerPos.z - 1.6), tier.spreadAngle * 14, -speed, baseDmg, mainColor, style);
         } else {
           for (let i = 0; i < streams; i++) {
             const norm = streams === 1 ? 0 : (i / (streams - 1)) * 2 - 1;
             const angle = norm * tier.spreadAngle * 1.45;
-            const offsetX = norm * 1.35;
+            const offsetX = norm * 1.45;
             const vx = Math.sin(angle) * speed;
             const vz = -Math.cos(angle) * speed;
             this._spawnBullet(
-              new THREE.Vector3(playerPos.x + offsetX, 0, playerPos.z - 1.55),
+              new THREE.Vector3(playerPos.x + offsetX, 0, playerPos.z - 1.6),
               vx,
               vz,
               baseDmg * (streams >= 5 ? 0.88 : 0.96),
@@ -274,51 +436,53 @@ export class WeaponSystem {
 
         if (tier.hasSideCannons) {
           this._spawnBullet(
-            new THREE.Vector3(playerPos.x - 1.85, 0, playerPos.z - 0.6),
+            new THREE.Vector3(playerPos.x - 1.9, 0, playerPos.z - 0.6),
             -4.5,
             -speed * 0.95,
-            baseDmg * 0.68,
+            baseDmg * 0.72,
             this.shipDef.colors.heavyColor,
             'bolt'
           );
           this._spawnBullet(
-            new THREE.Vector3(playerPos.x + 1.85, 0, playerPos.z - 0.6),
+            new THREE.Vector3(playerPos.x + 1.9, 0, playerPos.z - 0.6),
             4.5,
             -speed * 0.95,
-            baseDmg * 0.68,
+            baseDmg * 0.72,
             this.shipDef.colors.heavyColor,
             'bolt'
           );
         }
 
-        this.sound.playLaser(this.shipDef.id === 'valkyrie', (tier.level - 1) * 30);
+        this.sound.playLaser(this.shipDef.id === 'valkyrie', (tier.level - 1) * 32);
       }
 
-      // Homing Micro-Missiles (unlocked at MK-V+)
-      if (tier.missileInterval > 0 && this.missileTimer <= 0 && enemies.length > 0) {
-        this.missileTimer = tier.missileInterval / overdriveMult;
-        for (let i = 0; i < tier.missileCount; i++) {
+      // 2. AoE Homing Seeker Missiles (MK-II+ or Missile Pod Crate!)
+      const totalMissiles = (tier.missileCount || 0) + this.bonusMissiles;
+      const missileCooldown = tier.missileInterval > 0 ? tier.missileInterval : this.bonusMissiles > 0 ? 1.85 : 0;
+      if (missileCooldown > 0 && totalMissiles > 0 && this.missileTimer <= 0 && enemies.length > 0) {
+        this.missileTimer = missileCooldown / overdriveMult;
+        for (let i = 0; i < totalMissiles; i++) {
           const side = i % 2 === 0 ? -1 : 1;
           this._spawnMissile(
-            new THREE.Vector3(playerPos.x + side * (1.2 + Math.floor(i / 2) * 0.55), 0, playerPos.z - 0.4),
-            side * (9 + i * 2),
-            baseDmg * 1.75,
+            new THREE.Vector3(playerPos.x + side * (1.2 + Math.floor(i / 2) * 0.5), 0, playerPos.z - 0.4),
+            side * (9 + i * 2.2),
+            baseDmg * 1.85,
             enemies
           );
         }
         this.sound.playMissile();
       }
 
-      // Piercing Hyper-Rail Lance (unlocked at MK-VI+)
+      // 3. Piercing Hyper-Railgun Lance (MK-IV+)
       if (tier.railInterval > 0 && this.railTimer <= 0) {
         this.railTimer = tier.railInterval / overdriveMult;
         if (tier.level >= 8) {
-          [-0.65, 0.65].forEach((ox) => {
+          [-0.7, 0.7].forEach((ox) => {
             this._spawnBullet(
               new THREE.Vector3(playerPos.x + ox, 0, playerPos.z - 2.4),
               0,
-              -92,
-              baseDmg * 2.5,
+              -94,
+              baseDmg * 2.65,
               0xfff275,
               'rail',
               true
@@ -328,8 +492,8 @@ export class WeaponSystem {
           this._spawnBullet(
             new THREE.Vector3(playerPos.x, 0, playerPos.z - 2.4),
             0,
-            -90,
-            baseDmg * 2.6,
+            -92,
+            baseDmg * 2.75,
             0xfff275,
             'rail',
             true
@@ -338,15 +502,34 @@ export class WeaponSystem {
         this.sound.playRailgun();
       }
 
-      // Wing Drone fire (unlocked at MK-VII+)
+      // 4. Chain-Lightning Tesla Arcs (MK-V+)
+      if (tier.teslaInterval > 0 && this.teslaTimer <= 0 && enemies.length > 0) {
+        this.teslaTimer = tier.teslaInterval / overdriveMult;
+        const teslaHits = this._fireChainTesla(playerPos, enemies, tier.teslaChains, baseDmg * 2.25);
+        instantDamageEvents.push(...teslaHits);
+      }
+
+      // 5. Explosive Nova Cluster Plasma Bombs (MK-VI+)
+      if (tier.bombInterval > 0 && this.bombTimer <= 0) {
+        this.bombTimer = tier.bombInterval / overdriveMult;
+        this._spawnClusterBomb(
+          new THREE.Vector3(playerPos.x, 0, playerPos.z - 1.8),
+          0,
+          -31,
+          baseDmg * 3.1
+        );
+        this.sound.playPlasmaBomb();
+      }
+
+      // 6. Autonomous Wing Drones (MK-VII+)
       if (this.drones.length > 0 && this.droneFireTimer <= 0) {
-        this.droneFireTimer = 0.28 / overdriveMult;
+        this.droneFireTimer = 0.26 / overdriveMult;
         for (const d of this.drones) {
           this._spawnBullet(
             new THREE.Vector3(d.position.x, 0, d.position.z - 0.8),
             0,
-            -64,
-            baseDmg * 0.72,
+            -66,
+            baseDmg * 0.78,
             0x48ffba,
             'lance'
           );
@@ -355,7 +538,6 @@ export class WeaponSystem {
     }
 
     // Update Active Ultimate Beams & Damage Ticks
-    const ultDamageEvents = [];
     if (this.ultActive) {
       this.ultTimer -= dt;
       this.ultTickTimer -= dt;
@@ -378,25 +560,26 @@ export class WeaponSystem {
 
       if (this.ultTickTimer <= 0) {
         this.ultTickTimer = 0.1;
-        this.vfx.addShake(0.18);
+        this.vfx.addShake(0.2);
 
-        // Periodic bonus missiles during Nova Barrage or plasma arcs during Ion Tempest
-        if (this.ultType === 'nova_barrage' && Math.random() < 0.35 && enemies.length > 0) {
+        if (this.ultType === 'nova_barrage' && Math.random() < 0.4 && enemies.length > 0) {
           const side = Math.random() < 0.5 ? -1 : 1;
           this._spawnMissile(
             new THREE.Vector3(playerPos.x + side * 1.8, 0, playerPos.z),
             side * 12,
-            baseDmg * 2.0,
+            baseDmg * 2.1,
             enemies
           );
+        } else if (this.ultType === 'ion_tempest' && Math.random() < 0.35 && enemies.length > 0) {
+          const zaps = this._fireChainTesla(playerPos, enemies, 3, baseDmg * 1.6);
+          instantDamageEvents.push(...zaps);
         }
 
-        // Beam hit check against enemies
         for (const e of enemies) {
           if (e.dead) continue;
-          const beamHalfWidth = this.ultType === 'ion_tempest' ? 8.2 : 4.2;
+          const beamHalfWidth = this.ultType === 'ion_tempest' ? 8.5 : 4.4;
           if (e.mesh.position.z < playerPos.z && Math.abs(e.mesh.position.x - playerPos.x) < beamHalfWidth + e.radius) {
-            ultDamageEvents.push({ enemy: e, damage: baseDmg * 1.65 });
+            instantDamageEvents.push({ enemy: e, damage: baseDmg * 1.7 });
           }
         }
       }
@@ -412,15 +595,13 @@ export class WeaponSystem {
       const b = this.bullets[i];
       b.life -= dt;
       if (b.life <= 0 || b.mesh.position.z < -68 || b.mesh.position.z > 28 || Math.abs(b.mesh.position.x) > 42) {
-        this.scene.remove(b.mesh);
-        b.mesh.material.dispose();
+        this._disposeProjectileMesh(b.mesh);
         this.bullets.splice(i, 1);
         continue;
       }
 
-      if (b.isMissile) {
+      if (b.kind === 'missile') {
         if (!b.target || b.target.dead) {
-          // Re-acquire nearest living enemy
           let best = null;
           let bestDist = Infinity;
           for (const e of enemies) {
@@ -439,31 +620,41 @@ export class WeaponSystem {
           const len = Math.hypot(dx, dz) || 1;
           const desiredVx = (dx / len) * b.speed;
           const desiredVz = (dz / len) * b.speed;
-          b.vx += (desiredVx - b.vx) * Math.min(1, dt * 6.5);
-          b.vz += (desiredVz - b.vz) * Math.min(1, dt * 6.5);
+          b.vx += (desiredVx - b.vx) * Math.min(1, dt * 7.2);
+          b.vz += (desiredVz - b.vz) * Math.min(1, dt * 7.2);
           b.mesh.rotation.y = Math.atan2(-b.vx, -b.vz);
         }
+      } else if (b.kind === 'cluster_bomb') {
+        b.mesh.rotation.y += dt * 4.5;
+        b.mesh.rotation.x += dt * 3.0;
       }
 
       b.mesh.position.x += b.vx * dt;
       b.mesh.position.z += b.vz * dt;
     }
 
-    return ultDamageEvents;
+    return instantDamageEvents;
+  }
+
+  _disposeProjectileMesh(mesh) {
+    this.scene.remove(mesh);
+    mesh.traverse((c) => {
+      if (c.isMesh && c.material) {
+        c.material.dispose();
+      }
+    });
   }
 
   removeBulletAt(index) {
     const b = this.bullets[index];
     if (!b) return;
-    this.scene.remove(b.mesh);
-    b.mesh.material.dispose();
+    this._disposeProjectileMesh(b.mesh);
     this.bullets.splice(index, 1);
   }
 
   clearProjectiles() {
     for (const b of this.bullets) {
-      this.scene.remove(b.mesh);
-      b.mesh.material.dispose();
+      this._disposeProjectileMesh(b.mesh);
     }
     this.bullets = [];
   }

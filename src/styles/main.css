@@ -1015,6 +1015,57 @@ body {
   height: 7px;
 }
 
+.weapon-modules {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 7px;
+}
+
+.w-chip {
+  font-family: var(--font-display);
+  font-size: 0.58rem;
+  letter-spacing: 0.06em;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: rgba(180, 200, 225, 0.42);
+  transition: 0.2s ease;
+}
+
+.w-chip.on {
+  background: rgba(0, 229, 255, 0.22);
+  border-color: var(--cyan);
+  color: #ffffff;
+  box-shadow: 0 0 10px rgba(0, 229, 255, 0.35);
+}
+
+.w-chip.on[data-mod='MISSILES'] {
+  background: rgba(255, 140, 26, 0.28);
+  border-color: #ff9c33;
+}
+
+.w-chip.on[data-mod='RAILGUN'] {
+  background: rgba(255, 232, 92, 0.26);
+  border-color: #ffe85c;
+}
+
+.w-chip.on[data-mod='TESLA'] {
+  background: rgba(190, 92, 255, 0.3);
+  border-color: #cf7aff;
+}
+
+.w-chip.on[data-mod='CLUSTER'] {
+  background: rgba(255, 56, 100, 0.3);
+  border-color: #ff577f;
+}
+
+.w-chip.on[data-mod='DRONES'] {
+  background: rgba(34, 242, 149, 0.26);
+  border-color: #22f295;
+}
+
 .weapon-desc {
   margin-top: 5px;
   font-size: 0.78rem;
