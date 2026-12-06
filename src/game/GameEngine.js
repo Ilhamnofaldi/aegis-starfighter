@@ -392,12 +392,12 @@ export class GameEngine {
     this.playerMesh.rotation.y = Math.sin(this.elapsed * 0.4) * 0.14;
     this._animateThrusters(1.25);
 
-    // Cinematic angled chase camera showing the 3D fighter clearly on the right/center
-    const camX = -3.8 + Math.sin(this.elapsed * 0.35) * 1.8;
-    const camY = 6.2 + Math.cos(this.elapsed * 0.45) * 0.8;
-    const camZ = 12.2;
+    // Heroic angled 3/4 preview camera showing every armor detail, cockpit, and thruster!
+    const camX = -3.6 + Math.sin(this.elapsed * 0.38) * 2.2;
+    const camY = 4.6 + Math.cos(this.elapsed * 0.45) * 0.7;
+    const camZ = 9.4;
     this.camera.position.lerp(new THREE.Vector3(camX, camY, camZ), dt * 3);
-    this.camera.lookAt(this.playerPos.x - 1.2, this.playerPos.y, this.playerPos.z - 5.5);
+    this.camera.lookAt(this.playerPos.x - 1.1, this.playerPos.y, this.playerPos.z - 2.6);
 
     // Occasional stylish preview pulse bolts
     this.previewFireTimer -= dt;

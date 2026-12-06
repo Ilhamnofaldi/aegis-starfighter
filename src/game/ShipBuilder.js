@@ -139,8 +139,31 @@ function createExtrudedWing(points, depth, material, bevel = 0.04) {
     bevelSize: bevel,
     bevelSegments: 2
   });
-  geo.rotateX(-Math.PI / 2);
-  geo.translate(0, -depth / 2, 0);
+  // Rotate +90deg around X so 2D [x, z] points map directly 1-to-1 to world (x, z)
+  // without flipping the Z axis!
+  geo.rotateX(Math.PI / 2);
+  geo.translate(0, depth / 2, 0);
+  return new THREE.Mesh(geo, material);
+}
+
+function createVerticalFin(pointsYZ, thickness, material, bevel = 0.015) {
+  // pointsYZ: array of [z, y] where -z is forward, +y is up
+  const shape = new THREE.Shape();
+  shape.moveTo(pointsYZ[0][0], pointsYZ[0][1]);
+  for (let i = 1; i < pointsYZ.length; i++) {
+    shape.lineTo(pointsYZ[i][0], pointsYZ[i][1]);
+  }
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: thickness,
+    bevelEnabled: true,
+    bevelThickness: bevel,
+    bevelSize: bevel,
+    bevelSegments: 1
+  });
+  geo.translate(0, 0, -thickness / 2);
+  // Rotate -90deg around Y so shape X (+z) maps to +Z and thickness maps to X
+  geo.rotateY(-Math.PI / 2);
   return new THREE.Mesh(geo, material);
 }
 
@@ -180,254 +203,343 @@ function createThrusterPlume(outerColor, radius = 0.22, length = 1.65) {
 }
 
 /**
- * Ship 1: AEGIS VALKYRIE MK-I (High-fidelity 3D build faithfully matching uploaded_media_0)
- * - Light gunmetal/titanium paneled angular hull with charcoal structural core
- * - Twin dramatic forward armored fork-prongs with recessed glowing electric-blue engine vents & cyan prong tips
- * - Recessed angular cockpit glowing blue inside with twin crimson nose sensors
- * - Twin dorsal angled vertical stabilizer fins + rear secondary core pod
- * - Multi-layered swept delta wings with outer structural frame braces, square cyan shoulder vents,
- *   crimson wingtip nav bars, underwing twin rotary cannons, and dual volumetric plasma thrusters!
+ * Ship 1: AEGIS VALKYRIE MK-I (Ultra-solid, seamlessly bolted 3D build faithfully matching uploaded_media_0)
+ * Forward direction is -Z, Rear is +Z, Up is +Y.
  */
 export function buildValkyrieMesh() {
   const group = new THREE.Group();
 
-  const lightArmor = matArmor(0xb4bcc8, 0x3a4352, 0.58, 0.36);
-  const midArmor = matArmor(0x697485, 0x222833, 0.72, 0.34);
-  const darkFrame = matArmor(0x232934, 0x0e1118, 0.82, 0.4);
-  const darkMetal = matMetal(0x181d26, 0.88, 0.32);
-  const cyanGlow = matEmissive(0x18c8ff, 2.8);
-  const deepBlueGlow = matEmissive(0x0088ff, 2.5);
-  const redLight = matEmissive(0xff2644, 2.8);
-  const cockpitGlass = matGlass(0x0c2c4d, 0x18a8ff, 0.85);
+  const lightArmor = matArmor(0xb8c0cc, 0x3b4454, 0.56, 0.36);
+  const brightPlate = matArmor(0xcbd3df, 0x4b5566, 0.52, 0.34);
+  const midArmor = matArmor(0x636e80, 0x202630, 0.72, 0.34);
+  const darkFrame = matArmor(0x232a36, 0x0d1118, 0.84, 0.38);
+  const darkMetal = matMetal(0x171c25, 0.88, 0.3);
+  const cyanGlow = matEmissive(0x18d0ff, 3.0);
+  const deepBlueGlow = matEmissive(0x008cff, 2.7);
+  const redLight = matEmissive(0xff2644, 3.0);
+  const cockpitGlass = matGlass(0x0b2a4d, 0x18b0ff, 0.9);
 
-  // Sculpted central fuselage armored core
-  const coreHull = createExtrudedWing(
+  // 1. SOLID UNIFIED CENTRAL FUSELAGE + TAPERED ARMORED NOSE
+  const mainFuselage = createExtrudedWing(
     [
-      [-0.64, -1.35],
-      [0.64, -1.35],
-      [0.78, 1.85],
-      [-0.78, 1.85]
+      [-0.24, -2.92],
+      [0.24, -2.92],
+      [0.58, -1.15],
+      [0.82, 0.15],
+      [0.92, 1.98],
+      [-0.92, 1.98],
+      [-0.82, 0.15],
+      [-0.58, -1.15]
     ],
-    0.58,
+    0.54,
     lightArmor,
     0.05
   );
-  coreHull.position.set(0, 0.06, 0.2);
-  group.add(coreHull);
+  mainFuselage.position.set(0, 0.04, 0);
+  group.add(mainFuselage);
 
-  // Forward tapered armored nose beak
-  const noseUpper = createExtrudedWing(
+  // Heavy dark mechanical underbelly chassis tying wings, prongs, and fuselage together
+  const underChassis = createExtrudedWing(
     [
-      [-0.48, -1.1],
-      [0.48, -1.1],
-      [0.24, -2.95],
-      [-0.24, -2.95]
+      [-0.36, -2.55],
+      [0.36, -2.55],
+      [1.35, -0.35],
+      [1.45, 1.75],
+      [-1.45, 1.75],
+      [-1.35, -0.35]
     ],
-    0.34,
-    lightArmor,
+    0.26,
+    darkMetal,
+    0.03
+  );
+  underChassis.position.set(0, -0.18, 0);
+  group.add(underChassis);
+
+  // Upper beveled central armor deck sweeping from cockpit back to engine cowling
+  const upperDeck = createExtrudedWing(
+    [
+      [-0.34, -1.05],
+      [0.34, -1.05],
+      [0.58, 0.25],
+      [0.64, 1.85],
+      [-0.64, 1.85],
+      [-0.58, 0.25]
+    ],
+    0.24,
+    brightPlate,
     0.04
   );
-  noseUpper.position.set(0, 0.04, 0);
-  group.add(noseUpper);
+  upperDeck.position.set(0, 0.36, 0);
+  group.add(upperDeck);
 
-  // Dark inner mechanical chassis frame beneath nose
-  const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.32, 3.15), darkMetal);
-  chassis.position.set(0, -0.14, 0.05);
-  group.add(chassis);
+  // Dark recessed dorsal armor spine running cleanly along the top center
+  const dorsalSpine = createExtrudedWing(
+    [
+      [-0.2, -0.95],
+      [0.2, -0.95],
+      [0.34, 0.35],
+      [0.28, 1.35],
+      [-0.28, 1.35],
+      [-0.34, 0.35]
+    ],
+    0.16,
+    darkFrame,
+    0.025
+  );
+  dorsalSpine.position.set(0, 0.5, 0);
+  group.add(dorsalSpine);
 
-  // Recessed blue-illuminated cockpit canopy with dark armored frame ribs
-  const canopy = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.34, 1.48), cockpitGlass);
-  canopy.position.set(0, 0.28, -1.78);
-  canopy.rotation.x = 0.14;
+  // Recessed blue-illuminated multi-pane cockpit canopy flush on nose
+  const canopyBase = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.22, 1.56), darkMetal);
+  canopyBase.position.set(0, 0.28, -1.78);
+  canopyBase.rotation.x = 0.13;
+  group.add(canopyBase);
+
+  const canopy = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.28, 1.48), cockpitGlass);
+  canopy.position.set(0, 0.34, -1.8);
+  canopy.rotation.x = 0.13;
   group.add(canopy);
 
-  // Cockpit frame bars
-  [-0.29, 0, 0.29].forEach((x) => {
-    const rib = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.36, 1.48), darkMetal);
-    rib.position.set(x, 0.3, -1.78);
-    rib.rotation.x = 0.14;
+  // Cockpit frame mullions (cross-ribs like image 1)
+  [-0.27, 0.27].forEach((x) => {
+    const rib = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.31, 1.48), darkMetal);
+    rib.position.set(x, 0.35, -1.8);
+    rib.rotation.x = 0.13;
     group.add(rib);
   });
+  [-1.35, -1.85, -2.28].forEach((z) => {
+    const crossBar = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.045, 0.055), darkMetal);
+    crossBar.position.set(0, 0.44 + (z + 1.8) * 0.13, z);
+    group.add(crossBar);
+  });
 
-  // Glowing holographic dashboard glow visible inside cockpit
-  const consoleGlow = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.12, 0.55), cyanGlow);
-  consoleGlow.position.set(0, 0.2, -1.95);
+  // Glowing holographic instrument panel visible inside canopy
+  const consoleGlow = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.1, 0.65), cyanGlow);
+  consoleGlow.position.set(0, 0.27, -1.96);
   group.add(consoleGlow);
 
-  // Iconic twin crimson sensor lights right at the nose front of cockpit
-  [-0.14, 0.14].forEach((x) => {
-    const sensor = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.06, 0.22), redLight);
-    sensor.position.set(x, 0.19, -2.62);
+  // Twin crimson nose sensor lights right in front of canopy (iconic image 1 detail)
+  [-0.13, 0.13].forEach((x) => {
+    const sensor = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.065, 0.24), redLight);
+    sensor.position.set(x, 0.27, -2.58);
+    sensor.rotation.x = 0.15;
     group.add(sensor);
   });
 
-  // Stepped armored dorsal spine + rear auxiliary cockpit/reactor dome (from image 1)
-  const dorsalRidge = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.28, 2.05), darkFrame);
-  dorsalRidge.position.set(0, 0.42, 0.05);
-  group.add(dorsalRidge);
+  // Rear auxiliary canopy/reactor dome integrated into dorsal spine (matches image 1!)
+  const rearDomeHousing = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.34, 0.96), darkFrame);
+  rearDomeHousing.position.set(0, 0.48, 1.25);
+  group.add(rearDomeHousing);
 
-  const spineCap = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.12, 1.45), lightArmor);
-  spineCap.position.set(0, 0.58, -0.1);
-  group.add(spineCap);
-
-  const rearDome = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.4, 0.95, 8), cockpitGlass);
+  const rearDome = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.36, 0.85, 10), cockpitGlass);
   rearDome.rotation.x = Math.PI / 2;
-  rearDome.position.set(0, 0.46, 1.15);
+  rearDome.position.set(0, 0.56, 1.22);
   group.add(rearDome);
 
-  // Symmetrical left & right heavy armor architecture
+  // Symmetrical left & right heavy armored architecture — EVERY joint overlapped solidly!
   [-1, 1].forEach((side) => {
-    // 1. ICONIC FORWARD ARMORED FORK-PRONGS (heavy beveled plates flanking the cockpit)
+    // 2. ICONIC FORWARD ARMORED FORK-PRONGS (wider flared shoulders tapering sharply forward like image 1!)
     const prongMain = createExtrudedWing(
       [
-        [side * 0.64, -0.05],
-        [side * 1.24, -0.45],
-        [side * 1.02, -3.05],
-        [side * 0.62, -2.72]
+        [side * 0.56, 0.35],
+        [side * 1.48, 0.12],
+        [side * 1.38, -0.68],
+        [side * 1.06, -3.12],
+        [side * 0.66, -2.92],
+        [side * 0.72, -0.78]
       ],
       0.34,
-      lightArmor,
-      0.045
+      brightPlate,
+      0.04
     );
-    prongMain.position.set(0, -0.02, 0);
+    prongMain.position.set(0, 0.02, 0);
     group.add(prongMain);
 
-    // Dark recessed accent stripe on top of each prong
-    const prongTrim = createExtrudedWing(
+    // Dark recessed structural channel plate between prong & nose (eliminates any hollow gap!)
+    const prongBridge = createExtrudedWing(
       [
-        [side * 0.74, -0.35],
-        [side * 1.06, -0.65],
-        [side * 0.94, -2.35],
-        [side * 0.74, -2.18]
+        [side * 0.34, -0.4],
+        [side * 0.9, -0.4],
+        [side * 0.78, -2.48],
+        [side * 0.24, -2.48]
       ],
-      0.08,
+      0.2,
+      darkMetal,
+      0.02
+    );
+    prongBridge.position.set(0, -0.06, 0);
+    group.add(prongBridge);
+
+    // Dark armored accent inlay on top of each prong
+    const prongInlay = createExtrudedWing(
+      [
+        [side * 0.84, -0.45],
+        [side * 1.24, -0.68],
+        [side * 1.0, -2.5],
+        [side * 0.78, -2.38]
+      ],
+      0.09,
       darkFrame,
       0.015
     );
-    prongTrim.position.set(0, 0.18, 0);
-    group.add(prongTrim);
+    prongInlay.position.set(0, 0.2, 0);
+    group.add(prongInlay);
 
-    // Electric-blue glowing thruster/intake gills recessed between prong & cockpit (exact signature detail!)
+    // 4 bright electric-blue recessed intake gills clearly visible from top & front!
     for (let g = 0; g < 4; g++) {
-      const gill = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.16, 0.22), deepBlueGlow);
-      gill.position.set(side * 0.54, 0.0, -0.82 - g * 0.34);
+      const gill = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.24), deepBlueGlow);
+      gill.position.set(side * 0.58, 0.1, -0.82 - g * 0.38);
       group.add(gill);
     }
 
-    // Cyan LED tip bar on the very nose of each fork-prong
-    const prongTip = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.11, 0.24), cyanGlow);
-    prongTip.position.set(side * 0.84, 0.0, -2.98);
+    // Crisp glowing cyan LED bevel tip flush at the nose of each fork-prong
+    const prongTip = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.14, 0.2), cyanGlow);
+    prongTip.position.set(side * 0.86, 0.02, -3.06);
+    prongTip.rotation.y = side * -0.32;
     group.add(prongTip);
 
-    // Shoulder intake boxes behind prongs
-    const shoulderIntake = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.34, 0.78), darkFrame);
-    shoulderIntake.position.set(side * 0.74, 0.3, -0.32);
+    // Shoulder intake housings seamlessly overlapping fuselage and wing root
+    const shoulderIntake = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.36, 0.96), midArmor);
+    shoulderIntake.position.set(side * 0.88, 0.3, -0.08);
     group.add(shoulderIntake);
 
-    // 2. MAIN HEAVY SWEPT-DELTA WING PLATFORM
+    const intakeSlit = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.14, 0.08), deepBlueGlow);
+    intakeSlit.position.set(side * 0.88, 0.3, -0.57);
+    group.add(intakeSlit);
+
+    // 3. WIDE HEAVY SWEPT-DELTA WING PLATFORM (aggressive wide silhouette matching image 1!)
     const wingBase = createExtrudedWing(
       [
-        [side * 0.66, -0.35],
-        [side * 3.15, 0.68],
-        [side * 3.35, 1.38],
-        [side * 2.25, 1.82],
-        [side * 0.66, 1.85]
+        [side * 0.58, -0.5],
+        [side * 1.65, -0.18],
+        [side * 3.85, 0.62],
+        [side * 3.98, 1.38],
+        [side * 2.55, 1.98],
+        [side * 0.58, 1.94]
       ],
-      0.22,
+      0.24,
       midArmor,
       0.04
     );
-    wingBase.position.set(0, -0.04, 0);
+    wingBase.position.set(0, -0.02, 0);
     group.add(wingBase);
 
-    // Stepped upper light-titanium armor wing plate
-    const wingPlate = createExtrudedWing(
+    // Upper layered bright-titanium wing armor plate
+    const wingUpper = createExtrudedWing(
       [
-        [side * 0.82, -0.02],
-        [side * 2.55, 0.78],
-        [side * 2.38, 1.36],
-        [side * 0.82, 1.38]
+        [side * 0.72, -0.15],
+        [side * 3.25, 0.72],
+        [side * 2.95, 1.48],
+        [side * 0.72, 1.52]
       ],
       0.16,
-      lightArmor,
+      brightPlate,
       0.03
     );
-    wingPlate.position.set(0, 0.12, 0);
-    group.add(wingPlate);
+    wingUpper.position.set(0, 0.14, 0);
+    group.add(wingUpper);
 
-    // Signature outer structural wingtip guard-brace strut (open armored frame from image 1!)
-    const braceStrut = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.18, 1.55), darkFrame);
-    braceStrut.position.set(side * 3.05, 0.04, 1.25);
-    braceStrut.rotation.y = side * 0.35;
-    group.add(braceStrut);
+    // Inner rear heavy thruster-shoulder armor block
+    const rearShoulder = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.4, 1.28), lightArmor);
+    rearShoulder.position.set(side * 1.06, 0.24, 1.22);
+    group.add(rearShoulder);
 
-    // Glowing square blue wing-top vents (matches image 1's iconic blue glow squares!)
-    const wingVentOuter = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.09, 0.24), cyanGlow);
-    wingVentOuter.position.set(side * 2.1, 0.22, 0.92);
+    // Outer armored wingtip guard-frame bolted directly into leading & trailing wing corners
+    const tipBlock = createExtrudedWing(
+      [
+        [side * 3.15, 0.52],
+        [side * 4.08, 0.84],
+        [side * 4.12, 1.54],
+        [side * 3.25, 1.78],
+        [side * 3.02, 1.32]
+      ],
+      0.22,
+      darkFrame,
+      0.03
+    );
+    tipBlock.position.set(0, 0.0, 0);
+    group.add(tipBlock);
+
+    // Signature glowing square cyan wing-top vents flush on upper wing armor
+    const wingVentOuter = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.08, 0.28), cyanGlow);
+    wingVentOuter.position.set(side * 2.45, 0.24, 0.98);
     group.add(wingVentOuter);
 
-    const wingVentRear = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.12, 0.34), deepBlueGlow);
-    wingVentRear.position.set(side * 1.15, 0.32, 1.52);
+    const wingVentRear = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.1, 0.36), deepBlueGlow);
+    wingVentRear.position.set(side * 1.08, 0.45, 1.58);
     group.add(wingVentRear);
 
-    // Crimson red & electric cyan navigation strips along wingtips
-    const redEdge = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.1, 0.14), redLight);
-    redEdge.position.set(side * 2.95, 0.06, 1.58);
-    redEdge.rotation.y = side * -0.35;
+    // Crimson red & electric cyan navigation bars flush on wingtip armor
+    const redEdge = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.1, 0.15), redLight);
+    redEdge.position.set(side * 3.62, 0.06, 1.66);
+    redEdge.rotation.y = side * 0.32;
     group.add(redEdge);
 
-    const tipCyan = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.38), cyanGlow);
-    tipCyan.position.set(side * 3.28, 0.04, 1.02);
+    const tipCyan = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.54), cyanGlow);
+    tipCyan.position.set(side * 4.1, 0.02, 1.16);
     group.add(tipCyan);
 
-    // 3. ANGLED DORSAL VERTICAL STABILIZER FINS (large swept dark-alloy fins)
-    const fin = createExtrudedWing(
+    // 4. SWEPT ANGLED DORSAL STABILIZER FINS (metallic armor finish + sleek silhouette!)
+    const mainFin = createVerticalFin(
       [
-        [0, 0],
-        [0, 1.35],
-        [0.92, 0.95],
-        [0.85, 0.18]
+        [0.15, 0.0],
+        [1.48, 0.0],
+        [1.75, 0.78],
+        [0.95, 0.84]
       ],
       0.11,
-      darkFrame,
+      midArmor,
       0.02
     );
-    fin.rotation.z = Math.PI / 2 + side * -0.35;
-    fin.rotation.y = side * -0.08;
-    fin.position.set(side * 0.86, 0.25, 0.38);
-    group.add(fin);
+    mainFin.position.set(side * 0.92, 0.34, 0.0);
+    mainFin.rotation.z = side * -0.4;
+    group.add(mainFin);
 
-    // Secondary outer mini tail-fin
-    const miniFin = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.52, 0.72), midArmor);
-    miniFin.position.set(side * 1.72, 0.34, 1.48);
-    miniFin.rotation.z = side * -0.25;
-    group.add(miniFin);
+    // Secondary outer wing stabilizer fin
+    const outerFin = createVerticalFin(
+      [
+        [0.92, 0.0],
+        [1.86, 0.0],
+        [2.05, 0.44],
+        [1.38, 0.48]
+      ],
+      0.09,
+      lightArmor,
+      0.015
+    );
+    outerFin.position.set(side * 1.95, 0.16, 0.0);
+    outerFin.rotation.z = side * -0.26;
+    group.add(outerFin);
 
-    // 4. UNDERWING TWIN ROTARY AUTOCANNON PODS
-    [-0.12, 0.12].forEach((bOff) => {
-      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.06, 1.2, 8), darkMetal);
+    // 5. UNDERWING ARMORED TWIN ROTARY AUTOCANNON PODS
+    const gunHousing = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.24, 0.95), darkFrame);
+    gunHousing.position.set(side * 1.72, -0.2, 0.35);
+    group.add(gunHousing);
+
+    [-0.1, 0.1].forEach((bOff) => {
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.06, 1.15, 8), darkMetal);
       barrel.rotation.x = Math.PI / 2;
-      barrel.position.set(side * (1.72 + bOff), -0.2, 0.05);
+      barrel.position.set(side * 1.72 + bOff, -0.2, -0.35);
       group.add(barrel);
     });
 
-    // 5. REAR ARMORED THRUSTER HOUSINGS
-    const nozzleOuter = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.36, 0.65, 12), darkMetal);
+    // 6. HEAVY TWIN REAR THRUSTER BELLS
+    const nozzleOuter = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.38, 0.68, 12), darkMetal);
     nozzleOuter.rotation.x = Math.PI / 2;
-    nozzleOuter.position.set(side * 0.56, 0.04, 2.2);
+    nozzleOuter.position.set(side * 0.56, 0.04, 2.15);
     group.add(nozzleOuter);
 
-    const nozzleGlow = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.12, 12), cyanGlow);
+    const nozzleGlow = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.14, 12), cyanGlow);
     nozzleGlow.rotation.x = Math.PI / 2;
-    nozzleGlow.position.set(side * 0.56, 0.04, 2.48);
+    nozzleGlow.position.set(side * 0.56, 0.04, 2.46);
     group.add(nozzleGlow);
   });
 
   // Volumetric dual plasma thruster flames
   const flames = [];
   [-0.56, 0.56].forEach((x) => {
-    const plume = createThrusterPlume(0x28d6ff, 0.25, 1.7);
-    plume.position.set(x, 0.04, 2.48);
+    const plume = createThrusterPlume(0x28d6ff, 0.26, 1.75);
+    plume.position.set(x, 0.04, 2.46);
     group.add(plume);
     flames.push(plume);
   });
