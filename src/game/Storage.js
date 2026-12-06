@@ -8,6 +8,8 @@ const DEFAULT_SAVE = {
   completedSectors: [],
   credits: 150,
   highScore: 0,
+  bestEndlessScore: 0,
+  bestEndlessWave: 0,
   sectorBestScores: {},
   upgrades: {
     hull: 0,

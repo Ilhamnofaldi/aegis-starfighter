@@ -126,6 +126,22 @@ body {
   color: #ffd5dc;
 }
 
+.btn-endless {
+  background: linear-gradient(135deg, rgba(185, 22, 72, 0.44), rgba(102, 32, 185, 0.48));
+  border-color: rgba(255, 56, 118, 0.68);
+  box-shadow: 0 0 18px rgba(255, 42, 108, 0.22);
+}
+
+.btn-endless:hover:not(:disabled) {
+  background: linear-gradient(135deg, rgba(225, 32, 88, 0.62), rgba(128, 42, 225, 0.65));
+  border-color: #ff6296;
+  box-shadow: 0 0 28px rgba(255, 56, 118, 0.45);
+}
+
+.btn-endless .btn-sub {
+  color: #ff9ec0;
+}
+
 .btn-sm {
   padding: 9px 15px;
   font-size: 0.78rem;
@@ -1612,11 +1628,6 @@ body {
     padding: 12px 14px;
   }
 
-  #btn-settings {
-    grid-column: 1 / -1;
-    padding: 10px 14px;
-  }
-
   .btn {
     min-height: 46px;
     padding: 9px 11px;
@@ -1628,8 +1639,7 @@ body {
     overflow: hidden;
   }
 
-  #btn-continue,
-  #btn-settings {
+  #btn-continue {
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
@@ -1652,7 +1662,7 @@ body {
     max-width: 55%;
   }
 
-  .btn:not(#btn-continue):not(#btn-settings) .btn-sub {
+  .btn:not(#btn-continue) .btn-sub {
     max-width: 100%;
   }
 

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { getShipById } from '../data/ships.js';
-import { getSectorById } from '../data/levels.js';
+import { getSectorById, SECTORS, ENDLESS_THEME, generateEndlessWave, getEndlessBoss } from '../data/levels.js';
 import { buildPlayerShipMesh, buildPickupMesh } from './ShipBuilder.js';
 import { VFXManager } from './VFXManager.js';
 import { WeaponSystem } from './WeaponSystem.js';
@@ -106,6 +106,12 @@ export class GameEngine {
 
     // Sector wave controller
     this.currentSector = getSectorById(1);
+    this.isEndless = false;
+    this.endlessWave = 0;
+    this.endlessBossCycle = 0;
+    this.endlessAmbushTimer = 0;
+    this.lastEndlessBossName = '';
+    this.currentDifficulty = 1;
     this.waveIndex = 0;
     this.waveTimer = 1.2;
     this.bossWarningTimer = 0;
@@ -234,20 +240,60 @@ export class GameEngine {
   }
 
   startSector(sectorId, saveData) {
+    this._resetRunState(saveData);
+    this.isEndless = false;
+    this.currentSector = getSectorById(sectorId);
+    this.currentDifficulty = this.currentSector.difficulty;
+    this._applySectorTheme(this.currentSector.theme);
+
+    this.waveIndex = 0;
+    this.waveTimer = this.currentSector.waves[0]?.delay || 1.2;
+
+    this.mode = 'playing';
+    this.sound.init();
+    this.sound.setBGMMode('combat');
+    this._emitHud(true);
+  }
+
+  startEndless(saveData) {
+    this._resetRunState(saveData);
+    this.isEndless = true;
+    this.endlessWave = 0;
+    this.endlessBossCycle = 0;
+    this.endlessAmbushTimer = 0;
+    this.lastEndlessBossName = '';
+    this.currentDifficulty = 3.5;
+    this.currentSector = {
+      id: 0,
+      name: 'INFINITE ABYSS',
+      subtitle: 'Endless Survival // Tier 1',
+      difficulty: 3.5,
+      rewardCredits: 180,
+      waves: [],
+      boss: null,
+      theme: ENDLESS_THEME
+    };
+    this._applySectorTheme(ENDLESS_THEME);
+
+    this.waveIndex = 0;
+    this.waveTimer = 1.0;
+
+    this.mode = 'playing';
+    this.sound.init();
+    this.sound.setBGMMode('combat');
+    this._emitHud(true);
+  }
+
+  _resetRunState(saveData) {
     this.saveData = saveData;
     this.settings = saveData.settings;
     this.applySettings(saveData.settings);
 
-    this.currentSector = getSectorById(sectorId);
-    this._applySectorAtmosphere(this.currentSector);
-
-    // Reset entities
     this.enemies.clearAll();
     this._clearPickups();
     this.vfx.clearEffects();
     this.input.reset();
 
-    // Compute upgraded stats
     this.shipDef = getShipById(saveData.selectedShipId);
     const up = saveData.upgrades || {};
     this.maxHp = this.shipDef.stats.hp + (up.hull || 0) * 20;
@@ -261,7 +307,6 @@ export class GameEngine {
     this.permanentDamageMult = 1 + (up.weapons || 0) * 0.1;
     this.ultChargeMult = this.shipDef.stats.ultChargeRate * (1 + (up.reactor || 0) * 0.14);
 
-    // Always start at MK-I Pulse so weapon evolution feels rewarding every run!
     this.weapons.reset(this.shipDef, 0);
 
     this.playerPos.set(0, 0, 10.5);
@@ -280,26 +325,22 @@ export class GameEngine {
     this.grazeTextTimer = 0;
     this.dmgTextTimer = 0;
 
-    this.waveIndex = 0;
-    this.waveTimer = this.currentSector.waves[0]?.delay || 1.2;
     this.bossWarningTimer = 0;
     this.bossSpawned = false;
     this.victoryDelayTimer = 0;
-
-    this.mode = 'playing';
-    this.sound.init();
-    this.sound.setBGMMode('combat');
-    this._emitHud(true);
   }
 
-  _applySectorAtmosphere(sector) {
-    const theme = sector.theme;
+  _applySectorTheme(theme) {
     this.scene.background = new THREE.Color(theme.bgTop);
     this.scene.fog.color.set(theme.bgBottom);
     this.ambientLight.color.setHex(theme.ambientColor);
     this.dirLight.color.setHex(theme.dirLightColor);
     this.rimLight.color.setHex(theme.nebulaPrimary);
     this.vfx.applyTheme(theme);
+  }
+
+  _applySectorAtmosphere(sector) {
+    this._applySectorTheme(sector.theme);
   }
 
   pause() {
@@ -638,7 +679,7 @@ export class GameEngine {
     this._updateWaveProgression(dt);
 
     // 5. Enemies Update
-    this.enemies.update(dt, this.playerPos, this.currentSector.difficulty);
+    this.enemies.update(dt, this.playerPos, this.currentDifficulty);
 
     // 6. Collisions
     this._handleCollisions();
@@ -673,6 +714,11 @@ export class GameEngine {
   _updateWaveProgression(dt) {
     if (this.victoryDelayTimer > 0) return;
 
+    if (this.isEndless) {
+      this._updateEndlessProgression(dt);
+      return;
+    }
+
     const waves = this.currentSector.waves;
     if (this.waveIndex < waves.length) {
       this.waveTimer -= dt;
@@ -682,7 +728,7 @@ export class GameEngine {
       }
       if (this.waveTimer <= 0) {
         const wave = waves[this.waveIndex];
-        this.enemies.spawnWave(wave, this.currentSector.difficulty);
+        this.enemies.spawnWave(wave, this.currentDifficulty);
         this.waveIndex++;
         this.waveTimer = waves[this.waveIndex]?.delay || 4.0;
       }
@@ -690,7 +736,7 @@ export class GameEngine {
       // Wait for regular enemies to clear before boss warning
       if (this.enemies.enemies.length === 0) {
         if (this.bossWarningTimer === 0) {
-          this.bossWarningTimer = 2.6;
+          this.bossWarningTimer = 2.4;
           this.sound.playBossWarning();
           this.sound.setBGMMode('boss');
           this.callbacks.onBanner?.(
@@ -702,7 +748,7 @@ export class GameEngine {
           this.bossWarningTimer -= dt;
           if (this.bossWarningTimer <= 0) {
             this.bossSpawned = true;
-            this.enemies.spawnBoss(this.currentSector.boss, this.currentSector.difficulty);
+            this.enemies.spawnBoss(this.currentSector.boss, this.currentDifficulty);
             this.callbacks.onBossReached?.({
               sectorId: this.currentSector.id,
               shipId: this.shipDef.id,
@@ -711,6 +757,81 @@ export class GameEngine {
           }
         }
       }
+    }
+  }
+
+  _updateEndlessProgression(dt) {
+    // Pause wave spawning while a Random Abyss Boss is active
+    if (this.enemies.boss || this.bossSpawned) return;
+
+    // Trigger Random Boss warning once wave 3, 6, 9... enemies are cleared (or right on every 3rd wave)
+    if (this.bossWarningTimer > 0) {
+      this.bossWarningTimer -= dt;
+      if (this.bossWarningTimer <= 0) {
+        this.bossSpawned = true;
+        const bossDef = getEndlessBoss(this.endlessBossCycle, this.lastEndlessBossName);
+        this.lastEndlessBossName = bossDef.name.replace(/\s+MK-\d+$/, '');
+        this.enemies.spawnBoss(bossDef, this.currentDifficulty);
+        this.callbacks.onBossReached?.({
+          sectorId: this.endlessWave,
+          shipId: this.shipDef.id,
+          weaponLevel: this.weapons.currentTier.level
+        });
+      }
+      return;
+    }
+
+    // Mid-wave flanking ambush on Wave 3+
+    if (this.endlessAmbushTimer > 0) {
+      this.endlessAmbushTimer -= dt;
+      if (this.endlessAmbushTimer <= 0) {
+        const ambushEnemy = Math.random() < 0.55 ? 'kamikaze' : 'weaver';
+        this.enemies.spawnWave(
+          {
+            formation: 'pincer',
+            enemy: ambushEnemy,
+            count: Math.min(8, 4 + Math.floor(this.endlessWave / 3))
+          },
+          this.currentDifficulty
+        );
+      }
+    }
+
+    this.waveTimer -= dt;
+    if (this.enemies.enemies.length === 0 && this.waveTimer > 0.95) {
+      this.waveTimer = 0.95;
+    }
+
+    if (this.waveTimer <= 0) {
+      // Every 3rd wave cleared triggers a Random Boss!
+      if (this.endlessWave > 0 && this.endlessWave % 3 === 0 && !this._lastWaveHadBoss) {
+        if (this.enemies.enemies.length === 0) {
+          this._lastWaveHadBoss = true;
+          this.endlessBossCycle++;
+          const nextBossTier = this.endlessBossCycle;
+          this.bossWarningTimer = 2.2;
+          this.sound.playBossWarning();
+          this.sound.setBGMMode('boss');
+          this.callbacks.onBanner?.(
+            `ABYSS BOSS INCOMING (TIER ${nextBossTier})`,
+            `WAVE ${this.endlessWave} SURVIVED — PREPARE FOR BATTLE`,
+            'boss'
+          );
+        }
+        return;
+      }
+
+      this._lastWaveHadBoss = false;
+      this.endlessWave++;
+      this.currentDifficulty = 3.2 + (this.endlessWave - 1) * 0.72;
+
+      const wave = generateEndlessWave(this.endlessWave);
+      this.enemies.spawnWave(wave, this.currentDifficulty);
+      this.waveTimer = wave.delay;
+      if (wave.hasAmbush) {
+        this.endlessAmbushTimer = 1.65;
+      }
+      this.callbacks.onFloatText?.(`WAVE ${this.endlessWave}`, 'gold', { xPct: 50, yPct: 22 });
     }
   }
 
@@ -751,7 +872,11 @@ export class GameEngine {
       this.comboTimer = 3.8;
       const mult = Math.min(8, 1 + Math.floor(this.combo / 4));
       this.score += enemy.score * mult;
-      this.creditsEarned += enemy.isBoss ? this.currentSector.rewardCredits : Math.round(6 + this.currentSector.difficulty * 2);
+      this.creditsEarned += enemy.isBoss
+        ? this.isEndless
+          ? 140 + this.endlessBossCycle * 75
+          : this.currentSector.rewardCredits
+        : Math.round(6 + this.currentDifficulty * 1.8);
       if (!enemy.isBoss) {
         this.sound.playKillConfirm(Math.min(8, Math.ceil(this.combo / 2)));
       }
@@ -773,8 +898,25 @@ export class GameEngine {
         }
         // Trigger dramatic 0.5s cinematic Boss Kill Slow-Motion!
         this.bossSlowMoTimer = 0.52;
-        this.victoryDelayTimer = 1.65;
-        this.callbacks.onBanner?.('SECTOR BOSS DESTROYED!', `+${this.currentSector.rewardCredits} CREDITS`, 'upgrade');
+        if (this.isEndless) {
+          const bossBounty = 140 + this.endlessBossCycle * 75;
+          this.bossSpawned = false;
+          this.waveTimer = 2.3;
+          this.shield = Math.min(this.maxShield, this.shield + this.maxShield * 0.35);
+          this.hp = Math.min(this.maxHp, this.hp + this.maxHp * 0.18);
+          this.sound.setBGMMode('combat');
+          // Shift deep-space nebula palette on every Boss defeat!
+          const nextTheme = SECTORS[(this.endlessBossCycle * 2) % SECTORS.length].theme;
+          this._applySectorTheme(nextTheme);
+          this.callbacks.onBanner?.(
+            `ABYSS BOSS DESTROYED! +${bossBounty} CR`,
+            'ESCALATING TO NEXT WAVE TIER',
+            'upgrade'
+          );
+        } else {
+          this.victoryDelayTimer = 1.65;
+          this.callbacks.onBanner?.('SECTOR BOSS DESTROYED!', `+${this.currentSector.rewardCredits} CREDITS`, 'upgrade');
+        }
       } else {
         const dropChance = this.weapons.currentTier.level < 5 ? 0.48 : 0.34;
         if (Math.random() < dropChance) {
@@ -1066,11 +1208,14 @@ export class GameEngine {
     this.playerMesh.visible = false;
 
     this.callbacks.onGameOver?.({
+      isEndless: this.isEndless,
+      waveReached: this.endlessWave,
+      bossesDefeated: this.endlessBossCycle,
       sectorId: this.currentSector.id,
       sectorName: this.currentSector.name,
       score: this.score,
       kills: this.kills,
-      credits: Math.round(this.creditsEarned * 0.65),
+      credits: this.isEndless ? Math.max(25, Math.round(this.creditsEarned * 0.85)) : Math.round(this.creditsEarned * 0.65),
       weaponLevel: this.weapons.currentTier.level
     });
   }
@@ -1083,6 +1228,7 @@ export class GameEngine {
     const boss = this.enemies.boss;
 
     this.callbacks.onHudUpdate({
+      isEndless: this.isEndless,
       sectorId: this.currentSector.id,
       sectorName: this.currentSector.name,
       hp: Math.ceil(this.hp),
@@ -1098,8 +1244,8 @@ export class GameEngine {
       weaponProgress: this.weapons.getNextTierProgress(),
       bonusMissiles: this.weapons.bonusMissiles,
       overdriveActive: this.weapons.overdriveTimer > 0,
-      waveCurrent: Math.min(this.waveIndex, totalWaves),
-      waveTotal: totalWaves,
+      waveCurrent: this.isEndless ? this.endlessWave : Math.min(this.waveIndex, totalWaves),
+      waveTotal: this.isEndless ? null : totalWaves,
       boss: boss
         ? {
             name: boss.bossDef.name,

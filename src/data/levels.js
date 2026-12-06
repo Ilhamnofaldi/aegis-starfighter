@@ -394,3 +394,71 @@ export const SECTORS = [
 export function getSectorById(id) {
   return SECTORS.find((s) => s.id === id) || SECTORS[0];
 }
+
+export const ENDLESS_THEME = {
+  bgTop: '#130311',
+  bgBottom: '#2d0622',
+  nebulaPrimary: 0xff1e56,
+  nebulaSecondary: 0x7b2cff,
+  ambientColor: 0x994466,
+  dirLightColor: 0xffd6e6,
+  asteroidCount: 22,
+  asteroidColor: 0x3f2438,
+  starSpeed: 1.75
+};
+
+const ENDLESS_FORMATIONS = ['v_formation', 'pincer', 'sine_stream', 'escort', 'sniper_wall', 'swarm', 'line'];
+
+export function generateEndlessWave(waveNum) {
+  const pool =
+    waveNum <= 2
+      ? ['striker', 'weaver', 'kamikaze']
+      : waveNum <= 5
+        ? ['striker', 'weaver', 'kamikaze', 'gunship', 'sniper', 'shielder']
+        : ['striker', 'kamikaze', 'gunship', 'bomber', 'sniper', 'shielder', 'elite'];
+
+  const enemy = pool[Math.floor(Math.random() * pool.length)];
+  const escortPool = ['scout', 'weaver', 'kamikaze', 'sniper', 'shielder'];
+  const escort = escortPool[Math.floor(Math.random() * escortPool.length)];
+
+  let formation = ENDLESS_FORMATIONS[Math.floor(Math.random() * ENDLESS_FORMATIONS.length)];
+  if (enemy === 'kamikaze') formation = Math.random() < 0.6 ? 'swarm' : 'pincer';
+  if (enemy === 'sniper') formation = Math.random() < 0.65 ? 'sniper_wall' : 'escort';
+
+  const count = Math.min(16, 6 + Math.floor(waveNum * 0.85));
+  const delay = Math.max(2.6, 4.1 - waveNum * 0.08);
+  const hasAmbush = waveNum >= 3;
+
+  return {
+    waveNum,
+    delay,
+    formation,
+    enemy,
+    escort,
+    count,
+    hasAmbush
+  };
+}
+
+export function getEndlessBoss(bossCycle, prevName = '') {
+  // Prefer higher-tier bosses as bossCycle rises, while keeping variety!
+  const minIdx = Math.min(5, Math.floor((bossCycle - 1) * 0.8));
+  const candidates = SECTORS.slice(minIdx).map((s) => s.boss);
+  let picked = candidates[Math.floor(Math.random() * candidates.length)];
+  if (candidates.length > 1 && picked.name === prevName) {
+    picked = candidates[(candidates.indexOf(picked) + 1) % candidates.length];
+  }
+
+  const allPatterns = ['spread7', 'spiral', 'twin_beam', 'radial_ring', 'aimed_burst', 'summon_drones'];
+  const patternCount = Math.min(allPatterns.length, 3 + bossCycle);
+  const patterns = allPatterns.slice(0, patternCount);
+
+  return {
+    ...picked,
+    name: `${picked.name} MK-${bossCycle}`,
+    title: `Abyss Anomaly // Tier ${bossCycle}`,
+    hp: Math.round(2400 + bossCycle * 1350 + Math.pow(bossCycle, 1.55) * 420),
+    attackSpeed: Math.min(2.35, 1.2 + bossCycle * 0.14),
+    patterns
+  };
+}

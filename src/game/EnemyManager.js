@@ -137,8 +137,8 @@ export class EnemyManager {
       maxHp,
       radius: base.radius,
       speed: base.speed * (1 + (difficulty - 1) * 0.03),
-      fireTimer: 0.9 + Math.random() * base.fireRate,
-      fireRate: Math.max(0.55, base.fireRate * (1 - (difficulty - 1) * 0.035)),
+      fireTimer: 0.65 + Math.random() * base.fireRate,
+      fireRate: Math.max(0.38, base.fireRate * (1 - Math.min(12, difficulty - 1) * 0.042)),
       score: Math.round(base.score * (1 + (difficulty - 1) * 0.12)),
       xp: base.xp,
       color: base.color,
@@ -256,8 +256,8 @@ export class EnemyManager {
   }
 
   update(dt, playerPos, sectorDifficulty) {
-    const bulletSpeedScale = 1 + (sectorDifficulty - 1) * 0.055;
-    const damageScale = 1 + (sectorDifficulty - 1) * 0.08;
+    const bulletSpeedScale = Math.min(2.15, 1 + (sectorDifficulty - 1) * 0.065);
+    const damageScale = Math.min(2.4, 1 + (sectorDifficulty - 1) * 0.085);
 
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];

@@ -22,6 +22,7 @@ window.addEventListener('keydown', unlockAudio);
 
 const canvas = document.getElementById('game-canvas');
 let activeSectorId = saveData.lastPlayedSector || 1;
+let activeEndlessMode = false;
 
 const ui = new UIManager({
   onContinue() {
@@ -98,9 +99,19 @@ const ui = new UIManager({
     startSector(sectorId);
   },
 
+  onStartEndless() {
+    sound.init();
+    sound.playUI();
+    startEndless();
+  },
+
   onRestartSector() {
     sound.playUI();
-    startSector(activeSectorId);
+    if (activeEndlessMode) {
+      startEndless();
+    } else {
+      startSector(activeSectorId);
+    }
   },
 
   onNextSector() {
@@ -171,7 +182,7 @@ const engine = new GameEngine(canvas, sound, {
     Telemetry.track('weapon_upgrade', info);
   },
   onBossReached(info) {
-    Telemetry.track('boss_reached', info);
+    Telemetry.track(activeEndlessMode ? 'endless_boss' : 'boss_reached', info);
   },
   onVictory(result) {
     saveData.hasPlayed = true;
@@ -203,15 +214,28 @@ const engine = new GameEngine(canvas, sound, {
     saveData.hasPlayed = true;
     saveData.credits += result.credits;
     saveData.highScore = Math.max(saveData.highScore, result.score);
-    saveData.lastPlayedSector = result.sectorId;
-    Storage.save(saveData);
-    Telemetry.track('game_over', {
-      shipId: saveData.selectedShipId,
-      sectorId: result.sectorId,
-      weaponLevel: result.weaponLevel,
-      score: result.score,
-      kills: result.kills
-    });
+    if (result.isEndless) {
+      saveData.bestEndlessScore = Math.max(saveData.bestEndlessScore || 0, result.score);
+      saveData.bestEndlessWave = Math.max(saveData.bestEndlessWave || 0, result.waveReached || 1);
+      Storage.save(saveData);
+      Telemetry.track('endless_over', {
+        shipId: saveData.selectedShipId,
+        sectorId: result.waveReached || 1,
+        weaponLevel: result.weaponLevel,
+        score: result.score,
+        kills: result.kills
+      });
+    } else {
+      saveData.lastPlayedSector = result.sectorId;
+      Storage.save(saveData);
+      Telemetry.track('game_over', {
+        shipId: saveData.selectedShipId,
+        sectorId: result.sectorId,
+        weaponLevel: result.weaponLevel,
+        score: result.score,
+        kills: result.kills
+      });
+    }
     ui.showResult(false, result);
   }
 });
@@ -219,6 +243,7 @@ const engine = new GameEngine(canvas, sound, {
 engine.applySettings(saveData.settings);
 
 function startSector(sectorId) {
+  activeEndlessMode = false;
   activeSectorId = sectorId;
   saveData.hasPlayed = true;
   saveData.lastPlayedSector = sectorId;
@@ -236,6 +261,26 @@ function startSector(sectorId) {
     `SECTOR ${String(sectorId).padStart(2, '0')} — ${engine.currentSector.name}`,
     engine.currentSector.subtitle,
     'upgrade'
+  );
+}
+
+function startEndless() {
+  activeEndlessMode = true;
+  saveData.hasPlayed = true;
+  Storage.save(saveData);
+
+  ui.setPauseVisible(false);
+  ui.clearFloats();
+  ui.showScreen('hud');
+  engine.startEndless(saveData);
+  Telemetry.track('endless_start', {
+    shipId: saveData.selectedShipId,
+    sectorId: 1
+  });
+  ui.showBanner(
+    'INFINITE ABYSS — ENDLESS SURVIVAL',
+    'SURVIVE INFINITE WAVES • RANDOM BOSS EVERY 3 WAVES',
+    'boss'
   );
 }
 

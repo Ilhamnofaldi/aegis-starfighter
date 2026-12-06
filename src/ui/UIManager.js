@@ -26,6 +26,7 @@ export class UIManager {
     // Title screen
     document.getElementById('btn-continue').addEventListener('click', () => this.handlers.onContinue());
     document.getElementById('btn-play').addEventListener('click', () => this.handlers.onOpenSectors());
+    document.getElementById('btn-endless').addEventListener('click', () => this.handlers.onStartEndless());
     document.getElementById('btn-hangar').addEventListener('click', () => this.handlers.onOpenHangar());
     document.getElementById('btn-settings').addEventListener('click', () => this.openSettings('title'));
 
@@ -36,6 +37,7 @@ export class UIManager {
     // Sectors
     document.getElementById('btn-sectors-back').addEventListener('click', () => this.handlers.onBackToTitle());
     document.getElementById('btn-sectors-hangar').addEventListener('click', () => this.handlers.onOpenHangar());
+    document.getElementById('btn-sectors-endless').addEventListener('click', () => this.handlers.onStartEndless());
 
     // Settings
     const bindRange = (inputId, valId) => {
@@ -126,6 +128,10 @@ export class UIManager {
       ? 'CONTINUE CAMPAIGN'
       : 'LAUNCH MISSION';
     continueSub.textContent = `SECTOR ${String(targetSector.id).padStart(2, '0')} // ${targetSector.name}`;
+    document.getElementById('endless-best-sub').textContent =
+      saveData.bestEndlessWave > 0
+        ? `BEST: W${saveData.bestEndlessWave} • ${(saveData.bestEndlessScore || 0).toLocaleString()}`
+        : 'INFINITE ABYSS';
     document.getElementById('hangar-credits-sub').textContent = `${saveData.credits} CR`;
 
     // Live 3D Preview Ship Switcher (shows the 2 unlocked ships!)
@@ -348,10 +354,16 @@ export class UIManager {
   }
 
   updateHud(data) {
-    document.getElementById('hud-sector-name').textContent = `SECTOR ${String(data.sectorId).padStart(2, '0')} // ${data.sectorName}`;
+    document.getElementById('hud-sector-name').textContent = data.isEndless
+      ? '∞ INFINITE ABYSS'
+      : `SECTOR ${String(data.sectorId).padStart(2, '0')} // ${data.sectorName}`;
     document.getElementById('hud-wave-tag').textContent = data.boss
-      ? 'BOSS ENGAGED'
-      : `WAVE ${data.waveCurrent}/${data.waveTotal}`;
+      ? data.isEndless
+        ? `W${data.waveCurrent} • BOSS`
+        : 'BOSS ENGAGED'
+      : data.isEndless
+        ? `WAVE ${data.waveCurrent} • ×${(data.difficulty || 1).toFixed(1)}`
+        : `WAVE ${data.waveCurrent}/${data.waveTotal}`;
 
     document.getElementById('hud-hp-text').textContent = `${data.hp} / ${data.maxHp}`;
     document.getElementById('hud-hp-fill').style.width = `${Math.max(0, (data.hp / data.maxHp) * 100)}%`;
@@ -475,24 +487,29 @@ export class UIManager {
 
   showResult(isVictory, result) {
     this.screens.result.classList.add('active');
+    const isEndless = !!result.isEndless;
     const isFinalClear = isVictory && result.sectorId >= SECTORS.length;
 
-    document.getElementById('result-kicker').textContent = isVictory
-      ? isFinalClear
-        ? 'GALACTIC CAMPAIGN CONQUERED!'
-        : `SECTOR ${String(result.sectorId).padStart(2, '0')} SECURED`
-      : `SECTOR ${String(result.sectorId).padStart(2, '0')} FAILED`;
+    document.getElementById('result-kicker').textContent = isEndless
+      ? `ABYSS SURVIVED — WAVE ${result.waveReached || 1} (${result.bossesDefeated || 0} BOSSES)`
+      : isVictory
+        ? isFinalClear
+          ? 'GALACTIC CAMPAIGN CONQUERED!'
+          : `SECTOR ${String(result.sectorId).padStart(2, '0')} SECURED`
+        : `SECTOR ${String(result.sectorId).padStart(2, '0')} FAILED`;
 
-    document.getElementById('result-title').textContent = isVictory
-      ? isFinalClear
-        ? 'ARMADA DESTROYED'
-        : 'MISSION COMPLETE'
-      : 'SHIP DESTROYED';
+    document.getElementById('result-title').textContent = isEndless
+      ? 'INFINITE ABYSS ENDED'
+      : isVictory
+        ? isFinalClear
+          ? 'ARMADA DESTROYED'
+          : 'MISSION COMPLETE'
+        : 'SHIP DESTROYED';
 
     const rankEl = document.getElementById('result-rank');
-    rankEl.textContent = isVictory ? result.rank : '✕';
-    rankEl.style.color = isVictory ? 'var(--gold)' : 'var(--red)';
-    rankEl.style.borderColor = isVictory ? 'var(--gold)' : 'var(--red)';
+    rankEl.textContent = isEndless ? `W${result.waveReached || 1}` : isVictory ? result.rank : '✕';
+    rankEl.style.color = isEndless ? 'var(--cyan)' : isVictory ? 'var(--gold)' : 'var(--red)';
+    rankEl.style.borderColor = isEndless ? 'var(--cyan)' : isVictory ? 'var(--gold)' : 'var(--red)';
 
     document.getElementById('res-score').textContent = result.score.toLocaleString();
     document.getElementById('res-kills').textContent = result.kills;
@@ -500,7 +517,7 @@ export class UIManager {
     document.getElementById('res-credits').textContent = `+${result.credits} CR`;
 
     const nextBtn = document.getElementById('btn-res-next');
-    if (isVictory && result.sectorId < SECTORS.length) {
+    if (!isEndless && isVictory && result.sectorId < SECTORS.length) {
       nextBtn.classList.remove('hidden');
       nextBtn.textContent = `SECTOR ${String(result.sectorId + 1).padStart(2, '0')} →`;
     } else {

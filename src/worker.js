@@ -26,7 +26,10 @@ const ALLOWED_EVENTS = new Set([
   'weapon_upgrade',
   'boss_reached',
   'sector_clear',
-  'game_over'
+  'game_over',
+  'endless_start',
+  'endless_boss',
+  'endless_over'
 ]);
 
 const STATS_DASHBOARD_HTML = `<!DOCTYPE html>
@@ -181,16 +184,26 @@ const STATS_DASHBOARD_HTML = `<!DOCTYPE html>
 
   <div class="main-grid">
     <div class="card">
-      <h2>TOP MISSION SCORES (AUTO-TRACKED)</h2>
+      <h2>TOP CAMPAIGN SCORES</h2>
       <table>
         <thead><tr><th>#</th><th>SHIP</th><th>SECTOR</th><th>SCORE</th><th>KILLS</th><th>GEO</th></tr></thead>
         <tbody id="lb-body"><tr><td colspan="6" class="empty">Loading...</td></tr></tbody>
       </table>
     </div>
     <div class="card">
+      <h2>INFINITE ABYSS (ENDLESS RECORDS)</h2>
+      <table>
+        <thead><tr><th>#</th><th>SHIP</th><th>WAVE</th><th>SCORE</th><th>KILLS</th><th>GEO</th></tr></thead>
+        <tbody id="endless-body"><tr><td colspan="6" class="empty">Loading...</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="main-grid">
+    <div class="card">
       <h2>RECENT LIVE ACTIVITY</h2>
       <table>
-        <thead><tr><th>EVENT</th><th>SHIP</th><th>SEC</th><th>SCORE</th><th>GEO</th><th>TIME (UTC)</th></tr></thead>
+        <thead><tr><th>EVENT</th><th>SHIP</th><th>SEC / W</th><th>SCORE</th><th>GEO</th><th>TIME (UTC)</th></tr></thead>
         <tbody id="activity-body"><tr><td colspan="6" class="empty">Loading...</td></tr></tbody>
       </table>
     </div>
@@ -265,17 +278,35 @@ const STATS_DASHBOARD_HTML = `<!DOCTYPE html>
           \`).join('');
         }
 
+        const endEl = document.getElementById('endless-body');
+        if (!d.endlessTop || d.endlessTop.length === 0) {
+          endEl.innerHTML = '<tr><td colspan="6" class="empty">No Endless Abyss runs recorded yet!</td></tr>';
+        } else {
+          endEl.innerHTML = d.endlessTop.map((row, i) => \`
+            <tr>
+              <td>#\${i + 1}</td>
+              <td>\${row.ship_id === 'viper' ? 'VIPER-X' : row.ship_id === 'sovereign' ? 'SOVEREIGN' : 'VALKYRIE'}</td>
+              <td style="color:var(--cyan);font-weight:700;">W\${row.sector_id || 1}</td>
+              <td style="color:var(--gold);font-weight:700;">\${Number(row.score).toLocaleString()}</td>
+              <td>\${Number(row.kills || 0).toLocaleString()}</td>
+              <td>\${esc(row.country || 'XX')}</td>
+            </tr>
+          \`).join('');
+        }
+
         const actEl = document.getElementById('activity-body');
         if (!d.recentEvents || d.recentEvents.length === 0) {
           actEl.innerHTML = '<tr><td colspan="6" class="empty">Waiting for live flights...</td></tr>';
         } else {
           actEl.innerHTML = d.recentEvents.map(ev => {
-            const cls = ev.event_type === 'sector_clear' ? 'clear' : ev.event_type === 'game_over' ? 'over' : '';
+            const isEnd = ev.event_type.startsWith('endless_');
+            const cls = ev.event_type === 'sector_clear' ? 'clear' : (ev.event_type === 'game_over' || ev.event_type === 'endless_over') ? 'over' : '';
+            const secLabel = ev.sector_id ? (isEnd ? 'W' + ev.sector_id : 'S' + String(ev.sector_id).padStart(2,'0')) : '—';
             return \`
               <tr>
                 <td><span class="tag \${cls}">\${esc(ev.event_type.toUpperCase())}</span></td>
                 <td>\${ev.ship_id ? (ev.ship_id === 'viper' ? 'VIPER-X' : ev.ship_id === 'sovereign' ? 'SOVEREIGN' : 'VALKYRIE') : '—'}</td>
-                <td>\${ev.sector_id ? 'S' + String(ev.sector_id).padStart(2,'0') : '—'}</td>
+                <td>\${secLabel}</td>
                 <td>\${ev.score ? Number(ev.score).toLocaleString() : '—'}</td>
                 <td>\${esc(ev.country || 'XX')}</td>
                 <td style="color:var(--muted);font-size:0.8rem;">\${esc((ev.created_at || '').slice(5, 16))}</td>
@@ -329,7 +360,7 @@ export default {
             .run();
         } else {
           const shipId = sanitizeText(body.shipId || '', 20);
-          const sectorId = Math.max(0, Math.min(20, Number(body.sectorId) || 0));
+          const sectorId = Math.max(0, Math.min(999, Number(body.sectorId) || 0));
           const weaponLevel = Math.max(1, Math.min(10, Number(body.weaponLevel) || 1));
           const score = Math.max(0, Math.min(99999999, Math.floor(Number(body.score) || 0)));
           const kills = Math.max(0, Math.min(99999, Math.floor(Number(body.kills) || 0)));
@@ -419,6 +450,7 @@ export default {
           devicesRes,
           sectorsRes,
           lbRes,
+          endlessRes,
           recentRes
         ] = await Promise.all([
           env.DB.prepare(
@@ -426,18 +458,18 @@ export default {
           ).first(),
           env.DB.prepare(
             `SELECT
-               SUM(CASE WHEN event_type = 'game_start' THEN 1 ELSE 0 END) AS missionsStarted,
+               SUM(CASE WHEN event_type IN ('game_start', 'endless_start') THEN 1 ELSE 0 END) AS missionsStarted,
                SUM(CASE WHEN event_type = 'sector_clear' THEN 1 ELSE 0 END) AS sectorsCleared,
-               SUM(CASE WHEN event_type IN ('sector_clear', 'game_over') THEN kills ELSE 0 END) AS totalKills
+               SUM(CASE WHEN event_type IN ('sector_clear', 'game_over', 'endless_over') THEN kills ELSE 0 END) AS totalKills
              FROM events`
           ).first(),
           env.DB.prepare(
-            "SELECT MAX(score) AS topScore FROM events WHERE event_type IN ('sector_clear', 'game_over')"
+            "SELECT MAX(score) AS topScore FROM events WHERE event_type IN ('sector_clear', 'game_over', 'endless_over')"
           ).first(),
           env.DB.prepare(
             `SELECT ship_id, COUNT(*) AS plays
              FROM events
-             WHERE event_type = 'game_start' AND ship_id != ''
+             WHERE event_type IN ('game_start', 'endless_start') AND ship_id != ''
              GROUP BY ship_id
              ORDER BY plays DESC`
           ).all(),
@@ -460,7 +492,7 @@ export default {
                SUM(CASE WHEN event_type = 'game_start' THEN 1 ELSE 0 END) AS starts,
                SUM(CASE WHEN event_type = 'sector_clear' THEN 1 ELSE 0 END) AS clears
              FROM events
-             WHERE sector_id > 0 AND event_type IN ('game_start', 'sector_clear')
+             WHERE sector_id > 0 AND sector_id <= 10 AND event_type IN ('game_start', 'sector_clear')
              GROUP BY sector_id
              ORDER BY sector_id ASC`
           ).all(),
@@ -468,6 +500,13 @@ export default {
             `SELECT ship_id, sector_id, score, kills, rank, country
              FROM events
              WHERE event_type IN ('sector_clear', 'game_over') AND score > 0
+             ORDER BY score DESC
+             LIMIT 15`
+          ).all(),
+          env.DB.prepare(
+            `SELECT ship_id, sector_id, score, kills, country
+             FROM events
+             WHERE event_type = 'endless_over' AND score > 0
              ORDER BY score DESC
              LIMIT 15`
           ).all(),
@@ -494,6 +533,7 @@ export default {
           devices: devicesRes.results || [],
           sectors: sectorsRes.results || [],
           topRuns: lbRes.results || [],
+          endlessTop: endlessRes.results || [],
           recentEvents: recentRes.results || []
         });
       } catch (err) {
