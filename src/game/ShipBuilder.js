@@ -2165,6 +2165,7 @@ export function buildPickupMesh(type) {
   const palette = {
     weapon: 0x00f0ff,
     missile_pod: 0xff8c1a,
+    nova_rocket: 0xff4518,
     tesla_coil: 0xc85cff,
     nova_bomb: 0xff3864,
     shield: 0x3b82ff,
@@ -2178,6 +2179,8 @@ export function buildPickupMesh(type) {
   let coreGeo;
   if (type === 'missile_pod') {
     coreGeo = new THREE.ConeGeometry(0.42, 0.95, 6);
+  } else if (type === 'nova_rocket') {
+    coreGeo = new THREE.ConeGeometry(0.48, 1.18, 8);
   } else if (type === 'nova_bomb') {
     coreGeo = new THREE.IcosahedronGeometry(0.48, 0);
   } else if (type === 'tesla_coil') {

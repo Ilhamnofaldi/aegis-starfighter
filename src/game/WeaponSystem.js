@@ -18,10 +18,10 @@ export class WeaponSystem {
     this.teslaTimer = 0;
     this.bombTimer = 0;
     this.droneFireTimer = 0;
+    this.rocketTimer = 0;
     this.overdriveTimer = 0;
-    this.rocketCooldown = 0;
-    this.rocketMaxCooldown = 8.5;
     this.bonusMissiles = 0; // Permanent in-run bonus missiles from Orange Missile Pod drops!
+    this.bonusRockets = 0;  // Permanent in-run Heavy Nova Rocket launcher / reload boost from Rocket Pod drops!
 
     this.weaponXp = 0;
     this.currentTier = WEAPON_TIERS[0];
@@ -72,9 +72,10 @@ export class WeaponSystem {
     this.teslaTimer = 0.7;
     this.bombTimer = 0.9;
     this.droneFireTimer = 0.3;
+    this.rocketTimer = 1.4;
     this.overdriveTimer = 0;
-    this.rocketCooldown = 0;
     this.bonusMissiles = 0;
+    this.bonusRockets = 0;
     this.ultActive = false;
     this.ultTimer = 0;
     this.ultType = shipDef.ultimate.type;
@@ -144,11 +145,23 @@ export class WeaponSystem {
   }
 
   /**
-   * Active Heavy Nova Rocket: Fires a slow-reloading thermobaric warhead that creates a huge AoE blast!
+   * Instant lethal special drop: Unlocks/upgrades automatic Heavy Nova Rocket + fires an immediate rocket salvo!
    */
-  fireHeavyRocket(playerPos, permanentDamageMult = 1.0) {
-    if (!this.shipDef || this.rocketCooldown > 0) return false;
-    this.rocketCooldown = this.rocketMaxCooldown;
+  triggerNovaRocketSalvo(playerPos, permanentDamageMult = 1.0) {
+    this.bonusRockets = Math.min(3, this.bonusRockets + 1);
+    this._spawnHeavyRocket(playerPos, 0, permanentDamageMult);
+    if (this.bonusRockets >= 2) {
+      this._spawnHeavyRocket(new THREE.Vector3(playerPos.x - 1.5, 0, playerPos.z + 0.4), -3.5, permanentDamageMult);
+      this._spawnHeavyRocket(new THREE.Vector3(playerPos.x + 1.5, 0, playerPos.z + 0.4), 3.5, permanentDamageMult);
+    }
+    this.rocketTimer = Math.max(this.rocketTimer, 3.5);
+  }
+
+  /**
+   * Spawns a slow-reloading thermobaric Heavy Nova Rocket that triggers a massive AoE explosion!
+   */
+  _spawnHeavyRocket(playerPos, vx = 0, permanentDamageMult = 1.0) {
+    if (!this.shipDef) return;
 
     const grp = new THREE.Group();
     const hull = new THREE.Mesh(this.rocketBodyGeo, new THREE.MeshBasicMaterial({ color: 0x3b485e }));
@@ -184,7 +197,7 @@ export class WeaponSystem {
 
     this.bullets.push({
       mesh: grp,
-      vx: 0,
+      vx,
       vz: -34,
       damage: dmg,
       radius: 1.35,
@@ -201,7 +214,6 @@ export class WeaponSystem {
     this.vfx.spawnShockwave(playerPos, 0xff7b24, 5.2);
     this.vfx.spawnHitSparks(new THREE.Vector3(playerPos.x, 0, playerPos.z - 1.5), 0xffb347);
     this.vfx.addShake(0.28);
-    return true;
   }
 
   spawnRocketShrapnel(origin, baseDamage) {
@@ -541,9 +553,6 @@ export class WeaponSystem {
     const tier = this.currentTier;
     const overdriveMult = this.overdriveTimer > 0 ? 1.55 : 1.0;
     if (this.overdriveTimer > 0) this.overdriveTimer = Math.max(0, this.overdriveTimer - dt);
-    if (this.rocketCooldown > 0) {
-      this.rocketCooldown = Math.max(0, this.rocketCooldown - dt * (this.overdriveTimer > 0 ? 1.65 : 1.0));
-    }
 
     this._syncDrones(playerPos, elapsed);
 
@@ -556,6 +565,7 @@ export class WeaponSystem {
     this.teslaTimer -= dt;
     this.bombTimer -= dt;
     this.droneFireTimer -= dt;
+    this.rocketTimer -= dt;
 
     const instantDamageEvents = [];
 
@@ -689,6 +699,19 @@ export class WeaponSystem {
             0x48ffba,
             'lance'
           );
+        }
+      }
+
+      // 7. Heavy Thermobaric Nova Rocket (Slow heavy reload! Unlocked at MK-III+ or via Rocket Pod pickup)
+      const baseRocketInterval =
+        tier.rocketInterval > 0 ? tier.rocketInterval : this.bonusRockets > 0 ? 6.8 : 0;
+      if (baseRocketInterval > 0 && this.rocketTimer <= 0) {
+        const cdBonus = Math.max(0.68, 1 - Math.max(0, this.bonusRockets - 1) * 0.14);
+        this.rocketTimer = (baseRocketInterval * cdBonus) / overdriveMult;
+        this._spawnHeavyRocket(playerPos, 0, permanentDamageMult);
+        if (this.bonusRockets >= 2) {
+          this._spawnHeavyRocket(new THREE.Vector3(playerPos.x - 1.5, 0, playerPos.z + 0.4), -3.2, permanentDamageMult);
+          this._spawnHeavyRocket(new THREE.Vector3(playerPos.x + 1.5, 0, playerPos.z + 0.4), 3.2, permanentDamageMult);
         }
       }
     }

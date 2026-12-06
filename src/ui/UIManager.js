@@ -79,7 +79,6 @@ export class UIManager {
       btn.addEventListener('click', trigger);
     };
 
-    bindInstantHudTap(document.getElementById('btn-hud-rocket'), 180, () => this.handlers.onTriggerRocket());
     bindInstantHudTap(document.getElementById('btn-hud-ult'), 180, () => this.handlers.onTriggerUlt());
     bindInstantHudTap(document.getElementById('btn-hud-pause'), 220, () => this.handlers.onPauseToggle(), false);
 
@@ -379,31 +378,15 @@ export class UIManager {
 
     const activeMods = new Set(data.weaponTier.unlockedModules || ['PULSE']);
     if (data.bonusMissiles > 0) activeMods.add('MISSILES');
+    if (data.bonusRockets > 0) activeMods.add('ROCKET');
     document.querySelectorAll('#hud-weapon-modules .w-chip').forEach((chip) => {
       const mod = chip.getAttribute('data-mod');
       chip.classList.toggle('on', activeMods.has(mod));
     });
 
-    // Heavy Nova Rocket gauge HUD
-    const rocketBtn = document.getElementById('btn-hud-rocket');
-    const isTouch = window.matchMedia('(max-width: 820px)').matches || 'ontouchstart' in window;
-    if (rocketBtn) {
-      const maxCd = Math.max(0.1, data.rocketMaxCooldown || 8.5);
-      const cd = Math.max(0, data.rocketCooldown || 0);
-      const rocketReady = cd <= 0;
-      const chargePct = rocketReady ? 100 : Math.min(99, Math.max(0, ((maxCd - cd) / maxCd) * 100));
-      document.getElementById('hud-rocket-pct').textContent = rocketReady ? 'READY' : `${cd.toFixed(1)}s`;
-      document.getElementById('hud-rocket-fill').style.width = `${chargePct}%`;
-      rocketBtn.classList.toggle('ready', rocketReady);
-      document.getElementById('hud-rocket-hint').textContent = rocketReady
-        ? isTouch
-          ? '🚀 TAP TO BLAST!'
-          : 'READY! PRESS [R / F]'
-        : 'RELOADING WARHEAD...';
-    }
-
     // Ultimate gauge HUD
     const ultBtn = document.getElementById('btn-hud-ult');
+    const isTouch = window.matchMedia('(max-width: 820px)').matches || 'ontouchstart' in window;
     document.getElementById('hud-ult-name').textContent = data.ultName;
     document.getElementById('hud-ult-pct').textContent = data.ultActive ? 'ACTIVE!' : `${data.ultCharge}%`;
     document.getElementById('hud-ult-fill').style.width = `${data.ultActive ? 100 : data.ultCharge}%`;

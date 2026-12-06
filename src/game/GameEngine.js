@@ -361,19 +361,6 @@ export class GameEngine {
     this._tryActivateUltimate();
   }
 
-  triggerRocketFromUI() {
-    if (this.mode !== 'playing') return;
-    this._tryFireRocket();
-  }
-
-  _tryFireRocket() {
-    const fired = this.weapons.fireHeavyRocket(this.playerPos, this.permanentDamageMult);
-    if (fired) {
-      this._emitHud(true);
-    }
-    return fired;
-  }
-
   _tryActivateUltimate() {
     if (this.ultCharge < 100 || this.weapons.ultActive) return false;
     this.ultCharge = 0;
@@ -396,12 +383,13 @@ export class GameEngine {
     let type = forcedType;
     if (!type) {
       const r = Math.random();
-      if (r < 0.36) type = 'weapon';
-      else if (r < 0.48) type = 'missile_pod';
-      else if (r < 0.58) type = 'tesla_coil';
-      else if (r < 0.67) type = 'nova_bomb';
-      else if (r < 0.78) type = 'ult';
-      else if (r < 0.87) type = 'shield';
+      if (r < 0.32) type = 'weapon';
+      else if (r < 0.43) type = 'missile_pod';
+      else if (r < 0.53) type = 'nova_rocket';
+      else if (r < 0.62) type = 'tesla_coil';
+      else if (r < 0.70) type = 'nova_bomb';
+      else if (r < 0.80) type = 'ult';
+      else if (r < 0.88) type = 'shield';
       else if (r < 0.94) type = 'heal';
       else type = 'overdrive';
     }
@@ -652,12 +640,9 @@ export class GameEngine {
       }
     }
 
-    // 2. Ultimate & Heavy Rocket Activation
+    // 2. Ultimate Activation
     if (this.input.consumeUltimate()) {
       this._tryActivateUltimate();
-    }
-    if (this.input.consumeRocket()) {
-      this._tryFireRocket();
     }
 
     // Passive slight ult trickle
@@ -1303,6 +1288,11 @@ export class GameEngine {
       const upgraded = this.weapons.addXp(32);
       if (upgraded) this._onWeaponTierUp(upgraded);
       else this.callbacks.onFloatText?.('SEEKER MISSILE SALVO!', 'orange', pos);
+    } else if (type === 'nova_rocket') {
+      this.weapons.triggerNovaRocketSalvo(this.playerPos, this.permanentDamageMult);
+      const upgraded = this.weapons.addXp(36);
+      if (upgraded) this._onWeaponTierUp(upgraded);
+      else this.callbacks.onFloatText?.('HEAVY NOVA ROCKET!', 'red', pos);
     } else if (type === 'tesla_coil') {
       const hits = this.weapons.triggerTeslaStorm(this.playerPos, this.enemies.enemies, this.permanentDamageMult);
       for (const h of hits) this._applyDamageToEnemy(h.enemy, h.damage, 'tesla');
@@ -1388,14 +1378,12 @@ export class GameEngine {
       ultCharge: Math.floor(this.ultCharge),
       ultActive: this.weapons.ultActive,
       ultName: this.shipDef.ultimate.shortName,
-      rocketCooldown: this.weapons.rocketCooldown,
-      rocketMaxCooldown: this.weapons.rocketMaxCooldown,
-      rocketReady: this.weapons.rocketCooldown <= 0,
       score: this.score,
       combo: this.combo,
       weaponTier: this.weapons.currentTier,
       weaponProgress: this.weapons.getNextTierProgress(),
       bonusMissiles: this.weapons.bonusMissiles,
+      bonusRockets: this.weapons.bonusRockets,
       overdriveActive: this.weapons.overdriveTimer > 0,
       waveCurrent: this.isEndless ? this.endlessWave : Math.min(this.waveIndex, totalWaves),
       waveTotal: this.isEndless ? null : totalWaves,

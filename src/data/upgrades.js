@@ -12,6 +12,7 @@ export const WEAPON_TIERS = [
     missileInterval: 0,
     missileCount: 0,
     railInterval: 0,
+    rocketInterval: 0,
     teslaInterval: 0,
     teslaChains: 0,
     bombInterval: 0,
@@ -31,6 +32,7 @@ export const WEAPON_TIERS = [
     missileInterval: 1.65,
     missileCount: 2,
     railInterval: 0,
+    rocketInterval: 0,
     teslaInterval: 0,
     teslaChains: 0,
     bombInterval: 0,
@@ -41,7 +43,7 @@ export const WEAPON_TIERS = [
     level: 3,
     name: 'MK-III TRIPLE SPREAD',
     xpRequired: 115,
-    summary: '3-Way Spread + Twin Wing Blasters + Seeker Pods',
+    summary: 'Unlocks Heavy Nova Rocket + 3-Way Twin Wing Blasters!',
     fireInterval: 0.175,
     damageMult: 1.18,
     streams: 3,
@@ -50,11 +52,12 @@ export const WEAPON_TIERS = [
     missileInterval: 1.45,
     missileCount: 2,
     railInterval: 0,
+    rocketInterval: 7.2,
     teslaInterval: 0,
     teslaChains: 0,
     bombInterval: 0,
     droneCount: 0,
-    unlockedModules: ['PULSE', 'MISSILES']
+    unlockedModules: ['PULSE', 'MISSILES', 'ROCKET']
   },
   {
     level: 4,
@@ -69,11 +72,12 @@ export const WEAPON_TIERS = [
     missileInterval: 1.35,
     missileCount: 2,
     railInterval: 1.35,
+    rocketInterval: 6.6,
     teslaInterval: 0,
     teslaChains: 0,
     bombInterval: 0,
     droneCount: 0,
-    unlockedModules: ['PULSE', 'MISSILES', 'RAILGUN']
+    unlockedModules: ['PULSE', 'MISSILES', 'ROCKET', 'RAILGUN']
   },
   {
     level: 5,
@@ -88,11 +92,12 @@ export const WEAPON_TIERS = [
     missileInterval: 1.2,
     missileCount: 4,
     railInterval: 1.25,
+    rocketInterval: 6.0,
     teslaInterval: 1.65,
     teslaChains: 3,
     bombInterval: 0,
     droneCount: 0,
-    unlockedModules: ['PULSE', 'MISSILES', 'RAILGUN', 'TESLA']
+    unlockedModules: ['PULSE', 'MISSILES', 'ROCKET', 'RAILGUN', 'TESLA']
   },
   {
     level: 6,
@@ -107,11 +112,12 @@ export const WEAPON_TIERS = [
     missileInterval: 1.1,
     missileCount: 4,
     railInterval: 1.1,
+    rocketInterval: 5.4,
     teslaInterval: 1.45,
     teslaChains: 4,
     bombInterval: 2.3,
     droneCount: 0,
-    unlockedModules: ['PULSE', 'MISSILES', 'RAILGUN', 'TESLA', 'CLUSTER']
+    unlockedModules: ['PULSE', 'MISSILES', 'ROCKET', 'RAILGUN', 'TESLA', 'CLUSTER']
   },
   {
     level: 7,
@@ -126,11 +132,12 @@ export const WEAPON_TIERS = [
     missileInterval: 1.0,
     missileCount: 4,
     railInterval: 0.95,
+    rocketInterval: 4.8,
     teslaInterval: 1.25,
     teslaChains: 4,
     bombInterval: 1.95,
     droneCount: 2,
-    unlockedModules: ['PULSE', 'MISSILES', 'RAILGUN', 'TESLA', 'CLUSTER', 'DRONES']
+    unlockedModules: ['PULSE', 'MISSILES', 'ROCKET', 'RAILGUN', 'TESLA', 'CLUSTER', 'DRONES']
   },
   {
     level: 8,
@@ -145,11 +152,12 @@ export const WEAPON_TIERS = [
     missileInterval: 0.85,
     missileCount: 6,
     railInterval: 0.78,
+    rocketInterval: 4.2,
     teslaInterval: 1.05,
     teslaChains: 5,
     bombInterval: 1.55,
     droneCount: 2,
-    unlockedModules: ['PULSE', 'MISSILES', 'RAILGUN', 'TESLA', 'CLUSTER', 'DRONES']
+    unlockedModules: ['PULSE', 'MISSILES', 'ROCKET', 'RAILGUN', 'TESLA', 'CLUSTER', 'DRONES']
   }
 ];
 
