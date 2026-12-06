@@ -59,9 +59,38 @@ export class UIManager {
       }
     });
 
-    // HUD
-    document.getElementById('btn-hud-pause').addEventListener('click', () => this.handlers.onPauseToggle());
-    document.getElementById('btn-hud-ult').addEventListener('click', () => this.handlers.onTriggerUlt());
+    // HUD — instant touchstart/pointerdown response so mobile multi-touch (steering + tapping Ult/Pause) ALWAYS works!
+    const pauseBtn = document.getElementById('btn-hud-pause');
+    const ultBtn = document.getElementById('btn-hud-ult');
+
+    let lastUltTap = 0;
+    const fireUlt = (e) => {
+      if (e) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      const now = performance.now();
+      if (now - lastUltTap < 180) return;
+      lastUltTap = now;
+      this.handlers.onTriggerUlt();
+    };
+    ultBtn.addEventListener('touchstart', fireUlt, { passive: false });
+    ultBtn.addEventListener('pointerdown', fireUlt);
+    ultBtn.addEventListener('click', fireUlt);
+
+    let lastPauseTap = 0;
+    const togglePause = (e) => {
+      if (e) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      const now = performance.now();
+      if (now - lastPauseTap < 220) return;
+      lastPauseTap = now;
+      this.handlers.onPauseToggle();
+    };
+    pauseBtn.addEventListener('touchstart', togglePause, { passive: false });
+    pauseBtn.addEventListener('click', togglePause);
 
     // Pause
     document.getElementById('btn-pause-resume').addEventListener('click', () => this.handlers.onResume());
@@ -361,11 +390,16 @@ export class UIManager {
     document.getElementById('hud-ult-fill').style.width = `${data.ultActive ? 100 : data.ultCharge}%`;
     const ready = data.ultCharge >= 100 && !data.ultActive;
     ultBtn.classList.toggle('ready', ready || data.ultActive);
+    const isTouch = window.matchMedia('(max-width: 820px)').matches || 'ontouchstart' in window;
     document.getElementById('hud-ult-hint').textContent = data.ultActive
       ? 'HYPER WEAPON ENGAGED!'
       : ready
-        ? 'READY! PRESS [E] OR [SHIFT] OR CLICK'
-        : 'CHARGING... [E / SHIFT]';
+        ? isTouch
+          ? '⚡ TAP HERE TO ACTIVATE!'
+          : 'READY! PRESS [E] / [SHIFT] / CLICK'
+        : isTouch
+          ? 'CHARGING... TAP WHEN 100%'
+          : 'CHARGING... [E / SHIFT]';
 
     // Boss bar
     const bossBox = document.getElementById('hud-boss-box');

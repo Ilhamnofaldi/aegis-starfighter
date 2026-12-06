@@ -61,27 +61,39 @@ export class InputManager {
       }
     };
 
+    // Track specific touch identifier on the canvas so multi-touch (steering + tapping Ult/Pause) works smoothly!
+    this.activeTouchId = null;
+
     this._onTouchStart = (e) => {
       if (e.target !== this.domElement) return;
-      if (e.touches.length > 0) {
+      if (this.activeTouchId === null && e.changedTouches.length > 0) {
+        const t = e.changedTouches[0];
+        this.activeTouchId = t.identifier;
         this.pointerActive = true;
         this.mouseFire = true;
-        this._updateTouch(e.touches[0]);
+        this._updateTouch(t);
       }
     };
 
     this._onTouchMove = (e) => {
-      if (!this.pointerActive) return;
-      e.preventDefault();
-      if (e.touches.length > 0) {
-        this._updateTouch(e.touches[0]);
+      if (!this.pointerActive || this.activeTouchId === null) return;
+      for (let i = 0; i < e.touches.length; i++) {
+        if (e.touches[i].identifier === this.activeTouchId) {
+          e.preventDefault();
+          this._updateTouch(e.touches[i]);
+          break;
+        }
       }
     };
 
     this._onTouchEnd = (e) => {
-      if (e.touches.length === 0) {
-        this.pointerActive = false;
-        this.mouseFire = false;
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        if (e.changedTouches[i].identifier === this.activeTouchId) {
+          this.activeTouchId = null;
+          this.pointerActive = false;
+          this.mouseFire = false;
+          break;
+        }
       }
     };
 
@@ -89,6 +101,7 @@ export class InputManager {
       this.keys.clear();
       this.mouseFire = false;
       this.pointerActive = false;
+      this.activeTouchId = null;
     };
 
     window.addEventListener('keydown', this._onKeyDown, { passive: false });
@@ -101,6 +114,7 @@ export class InputManager {
     this.domElement.addEventListener('touchstart', this._onTouchStart, { passive: true });
     this.domElement.addEventListener('touchmove', this._onTouchMove, { passive: false });
     this.domElement.addEventListener('touchend', this._onTouchEnd);
+    this.domElement.addEventListener('touchcancel', this._onTouchEnd);
   }
 
   _updateTouch(touch) {
@@ -150,6 +164,8 @@ export class InputManager {
   reset() {
     this.keys.clear();
     this.mouseFire = false;
+    this.pointerActive = false;
+    this.activeTouchId = null;
     this.ultimateRequested = false;
   }
 }

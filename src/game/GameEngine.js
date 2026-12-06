@@ -308,9 +308,19 @@ export class GameEngine {
   }
 
   triggerUltimateFromUI() {
-    if (this.mode === 'playing') {
-      this.input.triggerUltimate();
-    }
+    if (this.mode !== 'playing') return;
+    this._tryActivateUltimate();
+  }
+
+  _tryActivateUltimate() {
+    if (this.ultCharge < 100 || this.weapons.ultActive) return false;
+    this.ultCharge = 0;
+    this.invulnTimer = Math.max(this.invulnTimer, this.shipDef.ultimate.duration);
+    this.weapons.activateUltimate(this.playerPos, this.enemies.enemies);
+    this.enemies.clearEnemyBullets();
+    this.callbacks.onBanner?.(this.shipDef.ultimate.name, 'ULTIMATE UNLEASHED!', 'ult');
+    this._emitHud(true);
+    return true;
   }
 
   _clearPickups() {
@@ -521,12 +531,8 @@ export class GameEngine {
     }
 
     // 2. Ultimate Activation
-    if (this.input.consumeUltimate() && this.ultCharge >= 100 && !this.weapons.ultActive) {
-      this.ultCharge = 0;
-      this.invulnTimer = Math.max(this.invulnTimer, this.shipDef.ultimate.duration);
-      this.weapons.activateUltimate(this.playerPos, this.enemies.enemies);
-      this.enemies.clearEnemyBullets();
-      this.callbacks.onBanner?.(this.shipDef.ultimate.name, 'ULTIMATE UNLEASHED!', 'ult');
+    if (this.input.consumeUltimate()) {
+      this._tryActivateUltimate();
     }
 
     // Passive slight ult trickle
