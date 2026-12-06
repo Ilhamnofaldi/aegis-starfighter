@@ -10,6 +10,7 @@ export class SoundEngine {
     this.bgmStep = 0;
     this.bgmMode = 'menu';
     this.lastHitTime = 0;
+    this.prismCue = null;
     this.settings = {
       masterVolume: 0.75,
       sfxVolume: 0.85,
@@ -540,6 +541,52 @@ export class SoundEngine {
       osc.start(t);
       osc.stop(t + 0.3);
     });
+  }
+
+  playPrismCue(phase) {
+    if (!this.ctx || this.ctx.state !== 'running' || this.settings.masterVolume <= 0 || this.settings.sfxVolume <= 0) return;
+    this.stopPrismCue();
+    const now = this.ctx.currentTime;
+    const opening = phase === 'aperture', release = phase === 'release';
+    const duration = opening ? 0.58 : release ? 0.72 : 0.42;
+    // The same open fifth refracts upward, shimmers in two voices, then resolves one octave down.
+    const root = opening ? 277.18 : 554.37;
+    const cue = { bus: this.ctx.createGain(), voices: [] };
+    this.prismCue = cue;
+    cue.bus.connect(this.sfxGain);
+    let remaining = 2;
+    for (let i = 0; i < 2; i++) {
+      const osc = this.ctx.createOscillator(), gain = this.ctx.createGain();
+      const t = now + i * 0.026, pitch = root * (i ? 1.5 : 1);
+      osc.type = i ? 'sine' : 'triangle';
+      osc.frequency.setValueAtTime(pitch, t);
+      osc.frequency.exponentialRampToValueAtTime(pitch * (opening ? 2 : release ? 0.5 : 1.025), t + duration * 0.78);
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.linearRampToValueAtTime(i ? 0.062 : 0.087, t + (opening ? 0.095 : 0.025));
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+      osc.connect(gain);
+      gain.connect(cue.bus);
+      cue.voices.push(osc);
+      osc.onended = () => {
+        osc.disconnect();
+        gain.disconnect();
+        if (--remaining === 0) {
+          cue.bus.disconnect();
+          if (this.prismCue === cue) this.prismCue = null;
+        }
+      };
+      osc.start(t);
+      osc.stop(t + duration);
+    }
+  }
+
+  stopPrismCue() {
+    const cue = this.prismCue;
+    if (!cue) return;
+    this.prismCue = null;
+    const now = this.ctx.currentTime;
+    cue.bus.gain.setTargetAtTime(0, now, 0.004);
+    for (const osc of cue.voices) osc.stop(now + 0.02);
   }
 
   playUltimate() {

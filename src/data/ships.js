@@ -136,6 +136,48 @@ export const SHIPS = [
       duration: 5.0,
       type: 'crimson_storm'
     }
+  },
+  {
+    id: 'lumina',
+    name: 'LUMINA VEIL GT',
+    codename: 'LUMINA',
+    class: 'Prism Drive Roadster',
+    pilot: 'Lyra Vale',
+    unlocked: true,
+    image: './assets/ship_lumina.png',
+    tagline: 'A single-seat gravity racer with twin prism nitro exhausts, piloted by Lyra Vale.',
+    stats: {
+      hp: 100,
+      shield: 105,
+      speed: 37,
+      damage: 1.02,
+      fireRate: 1.18,
+      ultChargeRate: 1.18
+    },
+    statBars: { firepower: 85, armor: 65, speed: 100, ultimate: 97 },
+    colors: {
+      hullPrimary: 0xe1e7f5,
+      hullSecondary: 0x939cb7,
+      hullDark: 0x171e31,
+      accentGlow: 0x459dff,
+      navLight: 0xcabaff,
+      engineFlame: 0x368bff,
+      bulletColor: 0x85caff,
+      heavyColor: 0xb99dff,
+      ultColor: 0x85adff
+    },
+    weaponStyle: {
+      primaryName: 'Twin Prism Needles',
+      specialName: 'Induction Drive',
+      projectileShape: 'lance'
+    },
+    ultimate: {
+      name: 'PRISM SLIPSTREAM',
+      shortName: 'PRISM SLIPSTREAM',
+      description: 'Open a prism gate, steer twin ribbons of light through hostiles, then release a widening wave.',
+      duration: 4.8,
+      type: 'prism_slipstream'
+    }
   }
 ];
 

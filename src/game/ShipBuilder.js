@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildLuminaMesh } from './LuminaMesh.js';
 
 // Procedural sci-fi armor plating texture cache so every ship & boss has crisp panel lines, rivets, and metallic sheen
 const textureCache = new Map();
@@ -1380,6 +1381,7 @@ export function buildSovereignMesh() {
 export function buildPlayerShipMesh(shipId) {
   if (shipId === 'viper') return buildViperMesh();
   if (shipId === 'sovereign') return buildSovereignMesh();
+  if (shipId === 'lumina') return buildLuminaMesh();
   return buildValkyrieMesh();
 }
 

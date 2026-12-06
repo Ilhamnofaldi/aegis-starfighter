@@ -300,7 +300,7 @@ body {
 }
 
 .preview-ship-dock {
-  width: 345px;
+  width: 364px;
   padding: 14px;
   border-radius: 10px;
   background: var(--glass);
@@ -319,12 +319,12 @@ body {
 }
 
 .ship-pill-group {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: flex;
   gap: 6px;
 }
 
 .ship-pill {
+  flex: 1 1 auto;
   padding: 8px 6px;
   border-radius: 6px;
   border: 1px solid var(--border);
@@ -344,6 +344,16 @@ body {
   border-color: var(--cyan);
   color: var(--text);
   box-shadow: 0 0 14px rgba(0, 229, 255, 0.28);
+}
+
+.ship-pill.signature {
+  border-color: #979bdd;
+  color: #d9dcff;
+}
+
+.ship-pill.signature.active {
+  background: linear-gradient(120deg, #183c70, #343358);
+  box-shadow: inset 0 -2px #97bbff;
 }
 
 .preview-mini-card {
@@ -454,8 +464,11 @@ body {
   justify-content: flex-end;
   align-items: center;
   padding-bottom: 10px;
-  pointer-events: none;
+  cursor: grab;
+  touch-action: pan-y;
 }
+
+.hangar-center-spacer:active { cursor: grabbing; }
 
 .showcase-caption {
   padding: 12px 20px;
@@ -501,6 +514,18 @@ body {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+}
+
+.signature-label {
+  display: block;
+  margin-bottom: 3px;
+  font: 700 0.59rem var(--font-display);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #bbbfff;
 }
 
 .ship-card:hover:not(.locked) {
@@ -532,6 +557,10 @@ body {
   border: 1px solid rgba(0, 229, 255, 0.35);
   background: #0c1424;
   flex-shrink: 0;
+}
+
+.ship-art-lumina {
+  object-position: center 64%;
 }
 
 .ship-thumb-locked {
@@ -1292,6 +1321,13 @@ body {
   border-bottom-color: rgba(255, 196, 61, 0.68);
 }
 
+.hud-banner.prism {
+  border-color: #aeb7ff;
+  background: linear-gradient(105deg, transparent, #1a305ad9 28%, #302b56d9 72%, transparent);
+}
+
+.hud-banner.prism .banner-sub { color: #cfdaff; }
+
 .banner-title {
   font-family: var(--font-display);
   font-size: 1.05rem;
@@ -1729,7 +1765,7 @@ body {
 
   .hangar-center-spacer {
     order: 1;
-    min-height: 210px;
+    padding-top: clamp(180px, 32dvh, 350px);
     padding-bottom: 4px;
   }
 
@@ -1750,6 +1786,18 @@ body {
     order: 2;
     overflow: visible;
   }
+
+  .ship-roster {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .ship-card { min-width: 0; }
+  .ship-card-head { flex-wrap: wrap; gap: 6px; }
+  .ship-card-title { font-size: 0.72rem; }
+  .ship-card-class { font-size: 0.74rem; }
+  .m-stat { font-size: 0.6rem; }
 
   .hangar-right-col {
     order: 3;

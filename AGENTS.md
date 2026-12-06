@@ -16,10 +16,11 @@ description: Always-on project context, architecture, gotchas, and deployment gu
 - **Language / Tone:** Communicate casually and clearly in Indonesian when talking to the user; keep in-game UI/copy crisp English sci-fi.
 - **No manual score-submission forms / popups:** Analytics must remain **100% automatic & silent** (`Telemetry.track()` -> `/api/track` -> D1 -> `/stats`). Do NOT re-add manual callsign input or leaderboard submission forms unless explicitly asked.
 - **Full Desktop & Mobile Support:** Every new UI screen, HUD card, or control MUST be responsive for narrow portrait phones (`max-width: 820px`) without covering the 3D playfield or colliding with top/bottom HUD elements.
-- **3 Unlocked Ships Matching Concept Art:**
+- **4 Unlocked Ships Matching Concept Art:**
   - `valkyrie` (**AEGIS VALKYRIE MK-I**, `public/assets/ship_valkyrie.jpg`) — Heavy Assault Striker, Ultimate: `NOVA ORBITAL BARRAGE`.
   - `viper` (**PHANTOM VIPER-X**, `public/assets/ship_viper.jpg`) — Stealth Ion Interceptor, Ultimate: `ION TEMPEST OVERDRIVE`.
   - `sovereign` (**CRIMSON SOVEREIGN**, `public/assets/ship_sovereign.jpg`) — Abyssal Bio-Storm Ravager (glowing crimson lightning-vein armor, demon-jaw vents, towering V-tail fins, violet bio-lightning tendrils, 4 underwing missiles), Ultimate: `ABYSSAL STORM APOCALYPSE`.
+  - `lumina` (**LUMINA VEIL GT**, `public/assets/ship_lumina.png`): Lyra Vale's pearl induction roadster with a transparent cockpit. `LuminaMesh.js` animates the pilot rig and twin rear nitro exhausts; `PrismSlipstream.js` implements its three-stage `PRISM SLIPSTREAM` Ultimate.
 
 ## 3. Build, Dev & Deploy Workflow (CRITICAL!)
 - **Why `esbuild` instead of Vite:** The local directory name (`Game#1`) contains `#`, which breaks Vite HTML module resolution. **ALWAYS** use the custom esbuild scripts:
@@ -31,7 +32,7 @@ description: Always-on project context, architecture, gotchas, and deployment gu
 
 ## 4. Codebase Architecture
 - `index.html`: Shell, Open Graph meta tags, Title Preview, Hangar, 10-Sector Map, Settings, HUD, Pause, Result modals.
-- `src/main.js`: Bootstraps `Storage`, `SoundEngine`, `GameEngine`, `UIManager`, and silent `Telemetry`. Supports `?ship=viper|valkyrie` query param for previewing.
+- `src/main.js`: Bootstraps `Storage`, `SoundEngine`, `GameEngine`, `UIManager`, and silent `Telemetry`. Any unlocked `?ship=<id>` can be previewed.
 - `src/worker.js`: Cloudflare Worker handling `/stats` (live analytics HTML dashboard), `POST /api/track`, `GET /api/analytics`, and `env.ASSETS.fetch(request)`.
 - `src/data/`:
   - `ships.js`: Ship stats, colors, weapon styles, and Ultimates.

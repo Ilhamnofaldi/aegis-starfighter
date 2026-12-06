@@ -1,3 +1,5 @@
+import { SHIPS, getShipById } from './data/ships.js';
+
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
@@ -210,6 +212,7 @@ const STATS_DASHBOARD_HTML = `<!DOCTYPE html>
   </div>
 
   <script>
+    const fleet = new Map(${JSON.stringify(SHIPS.map(({ id, name, codename }) => [id, { name, codename }]))});
     function esc(s) {
       return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     }
@@ -239,7 +242,7 @@ const STATS_DASHBOARD_HTML = `<!DOCTYPE html>
         document.getElementById('kpi-topscore').textContent = (d.summary.topScore || 0).toLocaleString();
 
         renderBars('ship-bars', (d.ships || []).map(s => ({
-          label: s.ship_id === 'viper' ? 'PHANTOM VIPER-X' : s.ship_id === 'sovereign' ? 'CRIMSON SOVEREIGN' : 'AEGIS VALKYRIE MK-I',
+          label: fleet.get(s.ship_id)?.name ?? 'UNKNOWN',
           value: s.plays,
           display: \`\${s.plays} launches\`
         })));
@@ -269,7 +272,7 @@ const STATS_DASHBOARD_HTML = `<!DOCTYPE html>
           lbEl.innerHTML = d.topRuns.map((row, i) => \`
             <tr>
               <td>#\${i + 1}</td>
-              <td>\${row.ship_id === 'viper' ? 'VIPER-X' : row.ship_id === 'sovereign' ? 'SOVEREIGN' : 'VALKYRIE'}</td>
+              <td>\${fleet.get(row.ship_id)?.codename ?? 'UNKNOWN'}</td>
               <td>S\${String(row.sector_id).padStart(2,'0')}</td>
               <td style="color:var(--gold);font-weight:700;">\${Number(row.score).toLocaleString()}</td>
               <td>\${Number(row.kills || 0).toLocaleString()}</td>
@@ -285,7 +288,7 @@ const STATS_DASHBOARD_HTML = `<!DOCTYPE html>
           endEl.innerHTML = d.endlessTop.map((row, i) => \`
             <tr>
               <td>#\${i + 1}</td>
-              <td>\${row.ship_id === 'viper' ? 'VIPER-X' : row.ship_id === 'sovereign' ? 'SOVEREIGN' : 'VALKYRIE'}</td>
+              <td>\${fleet.get(row.ship_id)?.codename ?? 'UNKNOWN'}</td>
               <td style="color:var(--cyan);font-weight:700;">W\${row.sector_id || 1}</td>
               <td style="color:var(--gold);font-weight:700;">\${Number(row.score).toLocaleString()}</td>
               <td>\${Number(row.kills || 0).toLocaleString()}</td>
@@ -305,7 +308,7 @@ const STATS_DASHBOARD_HTML = `<!DOCTYPE html>
             return \`
               <tr>
                 <td><span class="tag \${cls}">\${esc(ev.event_type.toUpperCase())}</span></td>
-                <td>\${ev.ship_id ? (ev.ship_id === 'viper' ? 'VIPER-X' : ev.ship_id === 'sovereign' ? 'SOVEREIGN' : 'VALKYRIE') : '—'}</td>
+                 <td>\${fleet.get(ev.ship_id)?.codename ?? '—'}</td>
                 <td>\${secLabel}</td>
                 <td>\${ev.score ? Number(ev.score).toLocaleString() : '—'}</td>
                 <td>\${esc(ev.country || 'XX')}</td>
@@ -388,7 +391,7 @@ export default {
         if (callsign.length < 2) {
           return json({ ok: false, error: 'Callsign must be at least 2 characters.' }, 400);
         }
-        const shipId = body.shipId === 'viper' ? 'viper' : 'valkyrie';
+        const shipId = getShipById(body.shipId).id;
         const sectorId = Math.max(1, Math.min(10, Math.floor(Number(body.sectorId) || 1)));
         const score = Math.max(0, Math.min(99999999, Math.floor(Number(body.score) || 0)));
         const kills = Math.max(0, Math.min(99999, Math.floor(Number(body.kills) || 0)));

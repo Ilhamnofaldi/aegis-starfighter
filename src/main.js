@@ -6,6 +6,7 @@ import { UIManager } from './ui/UIManager.js';
 import { Telemetry } from './game/Telemetry.js';
 import { HANGAR_UPGRADES, getUpgradeCost } from './data/upgrades.js';
 import { SECTORS } from './data/levels.js';
+import { SHIPS } from './data/ships.js';
 
 let saveData = Storage.load();
 const sound = new SoundEngine();
@@ -286,7 +287,7 @@ function startEndless() {
 
 // Boot into live 3D Title Preview & log page visit!
 const urlShip = new URLSearchParams(window.location.search).get('ship');
-if (urlShip === 'viper' || urlShip === 'valkyrie' || urlShip === 'sovereign') {
+if (SHIPS.some((ship) => ship.unlocked && ship.id === urlShip)) {
   saveData.selectedShipId = urlShip;
 }
 ui.showScreen('title');

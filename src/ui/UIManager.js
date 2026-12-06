@@ -8,6 +8,8 @@ export class UIManager {
     this.selectedSectorId = 1;
     this.bannerTimeout = null;
     this.settingsReturnScreen = 'title';
+    const unlockedCount = SHIPS.filter((ship) => ship.unlocked).length;
+    document.querySelectorAll('[data-unlocked-count]').forEach((el) => { el.textContent = unlockedCount; });
 
     this.screens = {
       title: document.getElementById('screen-title'),
@@ -122,7 +124,6 @@ export class UIManager {
         : 'INFINITE ABYSS';
     document.getElementById('hangar-credits-sub').textContent = `${saveData.credits} CR`;
 
-    // Live 3D Preview Ship Switcher (shows the 2 unlocked ships!)
     const tabsEl = document.getElementById('preview-ship-tabs');
     tabsEl.innerHTML = '';
     const unlockedShips = SHIPS.filter((s) => s.unlocked);
@@ -130,6 +131,8 @@ export class UIManager {
       const btn = document.createElement('button');
       btn.className = `ship-pill ${ship.id === saveData.selectedShipId ? 'active' : ''}`;
       btn.textContent = ship.codename;
+      btn.setAttribute('aria-pressed', String(ship.id === saveData.selectedShipId));
+      if (ship.pilot) btn.classList.add('signature');
       btn.addEventListener('click', () => this.handlers.onSelectShip(ship.id, 'title'));
       tabsEl.appendChild(btn);
     });
@@ -137,10 +140,10 @@ export class UIManager {
     const activeShip = getShipById(saveData.selectedShipId);
     const cardEl = document.getElementById('preview-ship-card');
     cardEl.innerHTML = `
-      <img src="${activeShip.image}" alt="${activeShip.name}" />
+      <img class="ship-art-${activeShip.id}" src="${activeShip.image}" alt="${activeShip.name}" />
       <div class="preview-mini-info">
         <h4>${activeShip.name}</h4>
-        <p>${activeShip.class}</p>
+        <p>${activeShip.class}${activeShip.pilot ? ` / ${activeShip.pilot}` : ''}</p>
         <div class="preview-mini-ult">ULT: ${activeShip.ultimate.shortName}</div>
       </div>
     `;
@@ -152,17 +155,21 @@ export class UIManager {
     shipList.innerHTML = '';
 
     SHIPS.forEach((ship) => {
-      const card = document.createElement('div');
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.disabled = !ship.unlocked;
+      card.setAttribute('aria-pressed', String(ship.id === saveData.selectedShipId));
       card.className = `ship-card ${ship.id === saveData.selectedShipId ? 'selected' : ''} ${ship.unlocked ? '' : 'locked'}`;
 
       const thumbHtml = ship.unlocked
-        ? `<img class="ship-thumb" src="${ship.image}" alt="${ship.name}" />`
+        ? `<img class="ship-thumb ship-art-${ship.id}" src="${ship.image}" alt="${ship.name}" />`
         : `<div class="ship-thumb-locked">LOCKED</div>`;
 
       card.innerHTML = `
         <div class="ship-card-head">
           ${thumbHtml}
           <div>
+            ${ship.pilot ? '<span class="signature-label">Special Issue / 04</span>' : ''}
             <div class="ship-card-title">${ship.name}</div>
             <div class="ship-card-class">${ship.unlocked ? ship.class : ship.unlockHint}</div>
           </div>
@@ -187,6 +194,7 @@ export class UIManager {
 
     const selected = getShipById(saveData.selectedShipId);
     document.getElementById('hangar-3d-caption').innerHTML = `
+      ${selected.pilot ? `<span class="signature-label">Pilot / ${selected.pilot}</span>` : ''}
       <h3>${selected.name}</h3>
       <p>${selected.tagline}</p>
       <p style="color: var(--gold); margin-top: 6px; font-weight: 700;">

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { getWeaponTierForXp, WEAPON_TIERS } from '../data/upgrades.js';
 import { buildWingDroneMesh } from './ShipBuilder.js';
+import { PrismSlipstream } from './PrismSlipstream.js';
 
 export class WeaponSystem {
   constructor(scene, sound, vfx) {
@@ -11,6 +12,7 @@ export class WeaponSystem {
     this.bullets = [];
     this.drones = [];
     this.ultBeams = [];
+    this.prismSlipstream = null;
 
     this.fireTimer = 0;
     this.missileTimer = 0;
@@ -234,14 +236,18 @@ export class WeaponSystem {
 
   activateUltimate(playerPos, enemies) {
     if (this.ultActive) return;
+    this.clearUltBeams();
     this.ultActive = true;
     this.ultTimer = this.shipDef.ultimate.duration;
     this.ultTickTimer = 0;
+    if (this.ultType === 'prism_slipstream') {
+      this.prismSlipstream = new PrismSlipstream(this.scene, this.sound, playerPos, this.ultTimer);
+      return;
+    }
     this.sound.playUltimate();
     this.vfx.addShake(1.3);
     this.vfx.spawnShockwave(playerPos, this.shipDef.colors.ultColor, 15);
 
-    this.clearUltBeams();
     if (this.ultType === 'nova_barrage') {
       [-0.85, 0.85].forEach((offsetX) => {
         const beamMat = new THREE.MeshBasicMaterial({
@@ -717,7 +723,11 @@ export class WeaponSystem {
     }
 
     // Update Active Ultimate Beams & Damage Ticks
-    if (this.ultActive) {
+    if (this.prismSlipstream) {
+      this.ultTimer = Math.max(0, this.ultTimer - dt);
+      this.prismSlipstream.update(this.shipDef.ultimate.duration - this.ultTimer, playerPos, enemies, baseDmg, instantDamageEvents);
+      if (this.ultTimer < 1e-8) this.clearPrismSlipstream();
+    } else if (this.ultActive) {
       this.ultTimer -= dt;
       this.ultTickTimer -= dt;
 
@@ -875,7 +885,16 @@ export class WeaponSystem {
     this.drones = [];
   }
 
+  clearPrismSlipstream() {
+    if (!this.prismSlipstream) return;
+    this.prismSlipstream.dispose();
+    this.prismSlipstream = null;
+    this.ultTimer = 0;
+    this.ultActive = false;
+  }
+
   clearUltBeams() {
+    this.clearPrismSlipstream();
     for (const b of this.ultBeams) {
       this.scene.remove(b);
     }

@@ -127,20 +127,23 @@ export class GameEngine {
     this.hangarDragging = false;
     this.hangarLastX = 0;
 
-    this.canvas.addEventListener('pointerdown', (e) => {
+    const turntable = document.querySelector('.hangar-center-spacer');
+    this.hangarViewport = turntable;
+    turntable.addEventListener('pointerdown', (e) => {
       if (this.mode === 'hangar') {
         this.hangarDragging = true;
         this.hangarLastX = e.clientX;
+        turntable.setPointerCapture(e.pointerId);
       }
     });
     window.addEventListener('pointermove', (e) => {
-      if (this.mode === 'hangar' && this.hangarDragging) {
+      if (this.mode === 'hangar' && this.hangarDragging && turntable.hasPointerCapture(e.pointerId)) {
         const dx = e.clientX - this.hangarLastX;
         this.hangarLastX = e.clientX;
         this.hangarOrbitAngle += dx * 0.012;
       }
     });
-    window.addEventListener('pointerup', () => {
+    turntable.addEventListener('lostpointercapture', () => {
       this.hangarDragging = false;
     });
 
@@ -169,6 +172,7 @@ export class GameEngine {
       : 52;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
+    if (this.mode === 'hangar') this.hangarViewWidth = this.hangarViewport.clientWidth;
   }
 
   applySettings(settings) {
@@ -187,9 +191,18 @@ export class GameEngine {
   _spawnPlayerMesh(shipId) {
     if (this.playerMesh) {
       this.scene.remove(this.playerMesh);
+      const resources = new Set();
+      this.playerMesh.traverse((part) => {
+        if (part.geometry) resources.add(part.geometry);
+        if (Array.isArray(part.material)) part.material.forEach((mat) => resources.add(mat));
+        else if (part.material) resources.add(part.material);
+      });
+      // Armor textures are shared by the fleet; only release the outgoing instance's resources.
+      for (const resource of resources) resource.dispose();
     }
     this.shipDef = getShipById(shipId);
     this.playerMesh = buildPlayerShipMesh(this.shipDef.id);
+    if (this.mode === 'hangar' && shipId === 'lumina') this.hangarOrbitAngle = 0.68;
     this.playerMesh.position.copy(this.playerPos);
     this.scene.add(this.playerMesh);
 
@@ -201,6 +214,7 @@ export class GameEngine {
         transparent: true,
         opacity: 0,
         wireframe: true,
+        depthWrite: false,
         blending: THREE.AdditiveBlending
       })
     );
@@ -228,6 +242,7 @@ export class GameEngine {
 
   enterHangar(shipId) {
     this.mode = 'hangar';
+    this.hangarViewWidth = this.hangarViewport.clientWidth;
     this.enemies.clearAll();
     this.weapons.clearProjectiles();
     this.weapons.clearDrones();
@@ -346,6 +361,7 @@ export class GameEngine {
   pause() {
     if (this.mode !== 'playing') return;
     this.mode = 'paused';
+    this.sound.stopPrismCue();
     this.callbacks.onPauseChange?.(true);
   }
 
@@ -367,7 +383,9 @@ export class GameEngine {
     this.invulnTimer = Math.max(this.invulnTimer, this.shipDef.ultimate.duration);
     this.weapons.activateUltimate(this.playerPos, this.enemies.enemies);
     this.enemies.clearEnemyBullets();
-    this.callbacks.onBanner?.(this.shipDef.ultimate.name, 'ULTIMATE UNLEASHED!', 'ult');
+    const isPrism = this.weapons.ultType === 'prism_slipstream';
+    this.callbacks.onBanner?.(this.shipDef.ultimate.name,
+      isPrism ? `${this.shipDef.pilot.toUpperCase()} // APERTURE ONLINE` : 'ULTIMATE UNLEASHED!', isPrism ? 'prism' : 'ult');
     this._emitHud(true);
     return true;
   }
@@ -406,6 +424,9 @@ export class GameEngine {
   }
 
   _animateThrusters(boostAmount = 1.0, dt = 0.016) {
+    const playing = this.mode === 'playing';
+    const drive = playing && this.weapons.overdriveTimer > 0 ? Math.max(boostAmount, 1.7) : boostAmount;
+    this.playerMesh?.userData.updateSystems?.(this.elapsed, playing && this.weapons.ultActive, drive);
     if (this.playerMesh?.userData?.flames) {
       for (const flame of this.playerMesh.userData.flames) {
         const flicker = 0.82 + Math.random() * 0.38;
@@ -521,7 +542,15 @@ export class GameEngine {
     this._animateThrusters(1.25, dt);
 
     // Heroic angled 3/4 preview camera — centered nicely in the open space window on portrait phones!
-    if (this.isPortrait) {
+    if (this.shipDef.id === 'lumina') {
+      // Keep Lyra and the near induction rim in view instead of following the exhaust.
+      const angle = 0.76 + Math.sin(this.elapsed * 0.32) * 0.14;
+      const radius = this.isPortrait ? Math.max(8.4, 4.2 / this.camera.aspect) : 9.1;
+      this.camera.position.set(targetX - Math.sin(angle) * radius, targetY + 3.6, targetZ - Math.cos(angle) * radius);
+      this.camera.lookAt(targetX, targetY + 0.25, targetZ);
+      this.camera.rotateX(this.isPortrait ? -0.19 : -0.06);
+      if (!this.isPortrait) this.camera.rotateY(Math.atan(0.15 * this.camera.aspect));
+    } else if (this.isPortrait) {
       const camX = Math.sin(this.elapsed * 0.45) * 2.2;
       const camY = 5.4 + Math.cos(this.elapsed * 0.45) * 0.5;
       const camZ = 10.6;
@@ -564,14 +593,14 @@ export class GameEngine {
     this.playerMesh.rotation.set(0.08, this.hangarOrbitAngle, Math.sin(this.elapsed * 0.9) * 0.06);
     this._animateThrusters(0.95, dt);
 
-    if (this.isPortrait) {
-      // Frame the ship neatly in the upper showcase window on portrait phones!
-      this.camera.position.lerp(new THREE.Vector3(0, 3.8, 9.8), dt * 5);
-      this.camera.lookAt(0, -1.65, 0);
-    } else {
-      this.camera.position.lerp(new THREE.Vector3(0, 3.2, 8.2), dt * 5);
-      this.camera.lookAt(0, 0.1, 0);
-    }
+    // Frame the turntable itself, not the full canvas behind the side panels.
+    const tanFov = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    const aspect = (this.hangarViewWidth || window.innerWidth) / window.innerHeight;
+    const halfSpan = this.shipDef.id === 'lumina' ? 4.45 : 3.85;
+    const distance = Math.max(8.2, halfSpan / (aspect * tanFov));
+    this.camera.position.set(0, distance * 0.38, distance);
+    this.camera.lookAt(0, 0.1, 0);
+    if (this.isPortrait) this.camera.rotateX(-Math.atan(tanFov * 0.42));
   }
 
   _updatePlaying(dt) {
@@ -661,7 +690,7 @@ export class GameEngine {
       this.permanentDamageMult
     );
 
-    if (this.weapons.ultActive && this.enemies.enemyBullets.length > 0) {
+    if (this.weapons.ultActive && this.weapons.ultType !== 'prism_slipstream' && this.enemies.enemyBullets.length > 0) {
       // Vaporize incoming bullets near the ultimate beams
       for (let i = this.enemies.enemyBullets.length - 1; i >= 0; i--) {
         const eb = this.enemies.enemyBullets[i];
@@ -1325,6 +1354,7 @@ export class GameEngine {
 
   _completeSector() {
     this.mode = 'victory';
+    this.weapons.clearPrismSlipstream();
     this.sound.playPickup(true);
     this.sound.setBGMMode('menu');
     const hpRatio = this.hp / this.maxHp;
@@ -1342,6 +1372,7 @@ export class GameEngine {
 
   _triggerGameOver() {
     this.mode = 'gameover';
+    this.weapons.clearPrismSlipstream();
     this.vfx.spawnExplosion(this.playerPos, 0x00e5ff, 2.4);
     this.sound.playExplosion(true);
     this.sound.setBGMMode('menu');
