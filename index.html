@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>AEGIS STARFIGHTER 3D — Galactic Armada</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;800;900&family=Rajdhani:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <canvas id="game-canvas"></canvas>
+
+    <div id="ui-root">
+      <!-- TITLE / LIVE 3D PREVIEW SCREEN -->
+      <section id="screen-title" class="screen active">
+        <div class="title-layout">
+          <div class="title-left">
+            <div class="brand-kicker">DEEP SPACE 3D TACTICAL SHOOTER</div>
+            <h1 class="game-title">
+              AEGIS<br />
+              <span>STARFIGHTER</span>
+            </h1>
+            <p class="game-subtitle">
+              Pilot elite orbital fighters across 10 escalating deep-space sectors. Evolve your weapons from basic pulse blasters into an Omega-class cosmic arsenal.
+            </p>
+
+            <nav class="menu-stack">
+              <button id="btn-continue" class="btn btn-primary btn-hero">
+                <span class="btn-label">CONTINUE MISSION</span>
+                <span id="continue-sub" class="btn-sub">SECTOR 01 // ORBITAL OUTPOST</span>
+              </button>
+
+              <button id="btn-play" class="btn btn-secondary">
+                <span class="btn-label">PLAY — SECTOR MAP</span>
+                <span class="btn-sub">10 SECTORS</span>
+              </button>
+
+              <button id="btn-hangar" class="btn btn-secondary">
+                <span class="btn-label">HANGAR &amp; UPGRADES</span>
+                <span id="hangar-credits-sub" class="btn-sub">150 CR</span>
+              </button>
+
+              <button id="btn-settings" class="btn btn-ghost">
+                <span class="btn-label">SETTINGS</span>
+                <span class="btn-sub">AUDIO / CONTROLS / GFX</span>
+              </button>
+            </nav>
+
+            <div class="controls-strip">
+              <div class="ctrl-item"><kbd>WASD</kbd> / <kbd>↑↓←→</kbd> Move</div>
+              <div class="ctrl-item"><kbd>SPACE</kbd> / <kbd>LMB</kbd> Fire</div>
+              <div class="ctrl-item"><kbd>E</kbd> / <kbd>SHIFT</kbd> Ultimate</div>
+              <div class="ctrl-item"><kbd>ESC</kbd> Pause</div>
+            </div>
+          </div>
+
+          <div class="title-right">
+            <div class="preview-badge">
+              <span class="live-dot"></span> LIVE 3D FLIGHT PREVIEW
+            </div>
+            <div class="preview-ship-dock">
+              <div class="dock-label">ACTIVE FIGHTER (2 UNLOCKED)</div>
+              <div id="preview-ship-tabs" class="ship-pill-group"></div>
+              <div id="preview-ship-card" class="preview-mini-card"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- HANGAR / SHIP SELECT & UPGRADES -->
+      <section id="screen-hangar" class="screen">
+        <div class="panel-topbar">
+          <div>
+            <div class="topbar-kicker">ORBITAL BAY 04</div>
+            <h2 class="topbar-title">STARFIGHTER HANGAR</h2>
+          </div>
+          <div class="topbar-right">
+            <div class="credits-pill">CREDITS: <strong id="hangar-credits">0</strong> CR</div>
+            <button id="btn-hangar-back" class="btn btn-ghost btn-sm">← BACK</button>
+          </div>
+        </div>
+
+        <div class="hangar-grid">
+          <div class="hangar-left-col">
+            <div class="section-heading">FLEET ROSTER (2 UNLOCKED)</div>
+            <div id="hangar-ship-list" class="ship-roster"></div>
+          </div>
+
+          <div class="hangar-center-spacer">
+            <div id="hangar-3d-caption" class="showcase-caption"></div>
+          </div>
+
+          <div class="hangar-right-col">
+            <div class="section-heading">PERMANENT SHIP UPGRADES</div>
+            <div id="hangar-upgrade-list" class="upgrade-list"></div>
+            <button id="btn-hangar-launch" class="btn btn-primary btn-full">
+              DEPLOY TO SECTOR MAP →
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 10-SECTOR CAMPAIGN MAP -->
+      <section id="screen-sectors" class="screen">
+        <div class="panel-topbar">
+          <div>
+            <div class="topbar-kicker">GALACTIC CAMPAIGN</div>
+            <h2 class="topbar-title">SELECT SECTOR (1–10)</h2>
+          </div>
+          <div class="topbar-right">
+            <div id="sectors-ship-badge" class="credits-pill">SHIP: VALKYRIE</div>
+            <button id="btn-sectors-hangar" class="btn btn-secondary btn-sm">CHANGE SHIP</button>
+            <button id="btn-sectors-back" class="btn btn-ghost btn-sm">← MENU</button>
+          </div>
+        </div>
+
+        <div class="sectors-body">
+          <div id="sector-grid" class="sector-grid"></div>
+          <div id="sector-detail" class="sector-detail-card"></div>
+        </div>
+      </section>
+
+      <!-- SETTINGS MODAL -->
+      <section id="screen-settings" class="screen modal-backdrop">
+        <div class="modal-card">
+          <div class="modal-header">
+            <h2>SYSTEM SETTINGS</h2>
+            <button id="btn-settings-close" class="btn btn-ghost btn-sm">✕</button>
+          </div>
+
+          <div class="settings-grid">
+            <label class="setting-row">
+              <span>Master Volume <strong id="val-master">75%</strong></span>
+              <input id="opt-master" type="range" min="0" max="100" value="75" />
+            </label>
+            <label class="setting-row">
+              <span>SFX Volume <strong id="val-sfx">85%</strong></span>
+              <input id="opt-sfx" type="range" min="0" max="100" value="85" />
+            </label>
+            <label class="setting-row">
+              <span>Music Volume <strong id="val-bgm">55%</strong></span>
+              <input id="opt-bgm" type="range" min="0" max="100" value="55" />
+            </label>
+
+            <div class="setting-row inline">
+              <span>Graphics Quality</span>
+              <select id="opt-graphics" class="sci-select">
+                <option value="low">Low (Max FPS)</option>
+                <option value="medium">Medium</option>
+                <option value="high">High (Ultra Glow)</option>
+              </select>
+            </div>
+
+            <label class="setting-row inline toggle-row">
+              <span>Auto-Fire Weapons</span>
+              <input id="opt-autofire" type="checkbox" />
+            </label>
+
+            <label class="setting-row inline toggle-row">
+              <span>Camera Screen Shake</span>
+              <input id="opt-shake" type="checkbox" checked />
+            </label>
+
+            <label class="setting-row inline toggle-row">
+              <span>Mouse Pointer Steering</span>
+              <input id="opt-mouse" type="checkbox" />
+            </label>
+          </div>
+
+          <div class="modal-footer">
+            <button id="btn-reset-save" class="btn btn-danger btn-sm">RESET SAVE DATA</button>
+            <button id="btn-settings-save" class="btn btn-primary btn-sm">SAVE &amp; CLOSE</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- IN-GAME HUD -->
+      <section id="screen-hud" class="screen hud-layer">
+        <div class="hud-top">
+          <div class="hud-vitals">
+            <div class="hud-sector-tag">
+              <span id="hud-sector-name">SECTOR 01 // ORBITAL OUTPOST</span>
+              <span id="hud-wave-tag">WAVE 1/5</span>
+            </div>
+            <div class="bar-group">
+              <div class="bar-label"><span>HULL</span><span id="hud-hp-text">140 / 140</span></div>
+              <div class="bar-track"><div id="hud-hp-fill" class="bar-fill hp"></div></div>
+            </div>
+            <div class="bar-group">
+              <div class="bar-label"><span>SHIELD</span><span id="hud-shield-text">75 / 75</span></div>
+              <div class="bar-track"><div id="hud-shield-fill" class="bar-fill shield"></div></div>
+            </div>
+          </div>
+
+          <div id="hud-boss-box" class="hud-boss hidden">
+            <div class="boss-header">
+              <span id="hud-boss-name">BOSS NAME</span>
+              <span id="hud-boss-hp">1000 / 1000</span>
+            </div>
+            <div class="boss-track"><div id="hud-boss-fill" class="boss-fill"></div></div>
+          </div>
+
+          <div class="hud-score-box">
+            <div class="score-label">SCORE</div>
+            <div id="hud-score" class="score-value">000,000</div>
+            <div id="hud-combo" class="combo-badge hidden">x2 COMBO</div>
+            <button id="btn-hud-pause" class="btn btn-ghost btn-xs">❚❚ PAUSE</button>
+          </div>
+        </div>
+
+        <!-- DYNAMIC EVENT BANNER -->
+        <div id="hud-banner" class="hud-banner hidden">
+          <div id="hud-banner-title" class="banner-title">WEAPON UPGRADE!</div>
+          <div id="hud-banner-sub" class="banner-sub">MK-III TRIPLE SPREAD</div>
+        </div>
+
+        <div class="hud-bottom">
+          <div class="hud-weapon-panel">
+            <div class="weapon-row">
+              <span id="hud-weapon-lvl" class="weapon-lvl">LV.1</span>
+              <span id="hud-weapon-name" class="weapon-name">MK-I PULSE</span>
+              <span id="hud-overdrive-tag" class="overdrive-pill hidden">OVERDRIVE!</span>
+            </div>
+            <div class="bar-track weapon-track">
+              <div id="hud-weapon-fill" class="bar-fill weapon"></div>
+            </div>
+            <div id="hud-weapon-desc" class="weapon-desc">Collect cyan Power Cores to evolve weapons</div>
+          </div>
+
+          <button id="btn-hud-ult" class="hud-ult-btn" title="Press E, Shift, or Right-Click">
+            <div class="ult-top">
+              <span id="hud-ult-name">NOVA BARRAGE</span>
+              <span id="hud-ult-pct">25%</span>
+            </div>
+            <div class="bar-track ult-track">
+              <div id="hud-ult-fill" class="bar-fill ult"></div>
+            </div>
+            <div id="hud-ult-hint" class="ult-hint">CHARGING... [E / SHIFT]</div>
+          </button>
+        </div>
+      </section>
+
+      <!-- PAUSE OVERLAY -->
+      <section id="screen-pause" class="screen modal-backdrop">
+        <div class="modal-card compact">
+          <h2>MISSION PAUSED</h2>
+          <p class="modal-sub">Tactical systems standing by.</p>
+          <div class="menu-stack">
+            <button id="btn-pause-resume" class="btn btn-primary">RESUME FLIGHT</button>
+            <button id="btn-pause-restart" class="btn btn-secondary">RESTART SECTOR</button>
+            <button id="btn-pause-settings" class="btn btn-secondary">SETTINGS</button>
+            <button id="btn-pause-quit" class="btn btn-ghost">ABORT TO MENU</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- MISSION RESULT OVERLAY (VICTORY / DEFEAT) -->
+      <section id="screen-result" class="screen modal-backdrop">
+        <div class="modal-card result-card">
+          <div id="result-kicker" class="result-kicker">SECTOR SECURED</div>
+          <h2 id="result-title" class="result-title">MISSION COMPLETE</h2>
+          <div id="result-rank" class="result-rank">S</div>
+
+          <div class="result-stats">
+            <div class="r-stat"><span>FINAL SCORE</span><strong id="res-score">0</strong></div>
+            <div class="r-stat"><span>HOSTILES DESTROYED</span><strong id="res-kills">0</strong></div>
+            <div class="r-stat"><span>WEAPON TIER</span><strong id="res-weapon">MK-I</strong></div>
+            <div class="r-stat"><span>CREDITS EARNED</span><strong id="res-credits" class="gold">+0 CR</strong></div>
+          </div>
+
+          <div class="result-actions">
+            <button id="btn-res-next" class="btn btn-primary">NEXT SECTOR →</button>
+            <button id="btn-res-retry" class="btn btn-secondary">PLAY AGAIN</button>
+            <button id="btn-res-hangar" class="btn btn-secondary">HANGAR</button>
+            <button id="btn-res-menu" class="btn btn-ghost">MAIN MENU</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

@@ -1,0 +1,882 @@
+import * as THREE from 'three';
+import { getShipById } from '../data/ships.js';
+import { getSectorById } from '../data/levels.js';
+import { buildPlayerShipMesh, buildPickupMesh } from './ShipBuilder.js';
+import { VFXManager } from './VFXManager.js';
+import { WeaponSystem } from './WeaponSystem.js';
+import { EnemyManager } from './EnemyManager.js';
+import { InputManager } from './InputManager.js';
+
+const BOUNDS = {
+  minX: -19.5,
+  maxX: 19.5,
+  minZ: -17.0,
+  maxZ: 15.5
+};
+
+export class GameEngine {
+  constructor(canvas, sound, callbacks = {}) {
+    this.canvas = canvas;
+    this.sound = sound;
+    this.callbacks = callbacks;
+
+    this.mode = 'preview'; // 'preview' | 'hangar' | 'playing' | 'paused' | 'victory' | 'gameover'
+    this.elapsed = 0;
+    this.lastFrameTime = performance.now();
+    this.hudEmitTimer = 0;
+
+    // Three.js Core
+    this.scene = new THREE.Scene();
+    this.scene.fog = new THREE.FogExp2(0x060b1c, 0.0055);
+
+    this.camera = new THREE.PerspectiveCamera(
+      52,
+      window.innerWidth / window.innerHeight,
+      0.1,
+      300
+    );
+    this.camera.position.set(0, 32, 28);
+    this.camera.lookAt(0, 0, -5);
+
+    this.renderer = new THREE.WebGLRenderer({
+      canvas: this.canvas,
+      antialias: true,
+      powerPreference: 'high-performance'
+    });
+    this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.18;
+
+    // Lighting
+    this.ambientLight = new THREE.AmbientLight(0x6688bb, 1.35);
+    this.scene.add(this.ambientLight);
+
+    this.dirLight = new THREE.DirectionalLight(0xdff2ff, 2.2);
+    this.dirLight.position.set(16, 36, 18);
+    this.scene.add(this.dirLight);
+
+    this.rimLight = new THREE.DirectionalLight(0x3088ff, 1.1);
+    this.rimLight.position.set(-18, 12, -24);
+    this.scene.add(this.rimLight);
+
+    // Subsystems
+    this.vfx = new VFXManager(this.scene);
+    this.weapons = new WeaponSystem(this.scene, this.sound, this.vfx);
+    this.enemies = new EnemyManager(this.scene, this.sound, this.vfx);
+    this.input = new InputManager(this.canvas);
+    this.input.pauseCallback = () => {
+      if (this.mode === 'playing') {
+        this.pause();
+      } else if (this.mode === 'paused') {
+        this.resume();
+      }
+    };
+
+    // Player state
+    this.playerMesh = null;
+    this.playerShieldDome = null;
+    this.playerPos = new THREE.Vector3(0, 0, 10);
+    this.playerVel = new THREE.Vector3();
+    this.shipDef = getShipById('valkyrie');
+    this.saveData = null;
+
+    this.hp = 140;
+    this.maxHp = 140;
+    this.shield = 75;
+    this.maxShield = 75;
+    this.shieldRegenDelay = 0;
+    this.invulnTimer = 0;
+
+    this.ultCharge = 35; // Start with partial charge so player sees the bar alive
+    this.score = 0;
+    this.combo = 0;
+    this.comboTimer = 0;
+    this.kills = 0;
+    this.creditsEarned = 0;
+    this.damageTaken = 0;
+
+    // Sector wave controller
+    this.currentSector = getSectorById(1);
+    this.waveIndex = 0;
+    this.waveTimer = 1.2;
+    this.bossWarningTimer = 0;
+    this.bossSpawned = false;
+    this.victoryDelayTimer = 0;
+
+    // Pickups
+    this.pickups = [];
+
+    // Preview demo state
+    this.previewFireTimer = 1.4;
+    this.hangarOrbitAngle = 0.5;
+    this.hangarDragging = false;
+    this.hangarLastX = 0;
+
+    this.canvas.addEventListener('pointerdown', (e) => {
+      if (this.mode === 'hangar') {
+        this.hangarDragging = true;
+        this.hangarLastX = e.clientX;
+      }
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (this.mode === 'hangar' && this.hangarDragging) {
+        const dx = e.clientX - this.hangarLastX;
+        this.hangarLastX = e.clientX;
+        this.hangarOrbitAngle += dx * 0.012;
+      }
+    });
+    window.addEventListener('pointerup', () => {
+      this.hangarDragging = false;
+    });
+
+    // Resize listener
+    window.addEventListener('resize', () => this._onResize());
+
+    // Initial setup for preview mode
+    this.vfx.applyTheme(this.currentSector.theme);
+    this._spawnPlayerMesh('valkyrie');
+    this.weapons.reset(this.shipDef, 0);
+    this._loop = this._loop.bind(this);
+    requestAnimationFrame(this._loop);
+  }
+
+  _onResize() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(w, h);
+  }
+
+  applySettings(settings) {
+    if (!settings) return;
+    this.settings = settings;
+    const pr =
+      settings.graphics === 'low'
+        ? 1
+        : settings.graphics === 'medium'
+          ? Math.min(window.devicePixelRatio || 1, 1.5)
+          : Math.min(window.devicePixelRatio || 1, 2);
+    this.renderer.setPixelRatio(pr);
+    this.vfx.setGraphicsQuality(settings.graphics);
+  }
+
+  _spawnPlayerMesh(shipId) {
+    if (this.playerMesh) {
+      this.scene.remove(this.playerMesh);
+    }
+    this.shipDef = getShipById(shipId);
+    this.playerMesh = buildPlayerShipMesh(this.shipDef.id);
+    this.playerMesh.position.copy(this.playerPos);
+    this.scene.add(this.playerMesh);
+
+    // Subtle energy hit-shield shell on player
+    this.playerShieldDome = new THREE.Mesh(
+      new THREE.SphereGeometry(2.1, 18, 12),
+      new THREE.MeshBasicMaterial({
+        color: this.shipDef.colors.accentGlow,
+        transparent: true,
+        opacity: 0,
+        wireframe: true,
+        blending: THREE.AdditiveBlending
+      })
+    );
+    this.playerMesh.add(this.playerShieldDome);
+  }
+
+  setPreviewShip(shipId) {
+    this._spawnPlayerMesh(shipId);
+    this.weapons.shipDef = this.shipDef;
+  }
+
+  enterPreview(shipId, sectorId = 1) {
+    this.mode = 'preview';
+    this.enemies.clearAll();
+    this._clearPickups();
+    this.vfx.clearEffects();
+
+    const sector = getSectorById(sectorId);
+    this._applySectorAtmosphere(sector);
+    this.playerPos.set(0, 0, 2);
+    this._spawnPlayerMesh(shipId);
+    this.weapons.reset(this.shipDef, 0);
+    this.sound.setBGMMode('menu');
+  }
+
+  enterHangar(shipId) {
+    this.mode = 'hangar';
+    this.enemies.clearAll();
+    this.weapons.clearProjectiles();
+    this.weapons.clearDrones();
+    this.weapons.clearUltBeams();
+    this._clearPickups();
+    this.playerPos.set(0, 0, 0);
+    this._spawnPlayerMesh(shipId);
+    this.playerMesh.rotation.set(0, 0, 0);
+    this.sound.setBGMMode('menu');
+  }
+
+  startSector(sectorId, saveData) {
+    this.saveData = saveData;
+    this.settings = saveData.settings;
+    this.applySettings(saveData.settings);
+
+    this.currentSector = getSectorById(sectorId);
+    this._applySectorAtmosphere(this.currentSector);
+
+    // Reset entities
+    this.enemies.clearAll();
+    this._clearPickups();
+    this.vfx.clearEffects();
+    this.input.reset();
+
+    // Compute upgraded stats
+    this.shipDef = getShipById(saveData.selectedShipId);
+    const up = saveData.upgrades || {};
+    this.maxHp = this.shipDef.stats.hp + (up.hull || 0) * 20;
+    this.hp = this.maxHp;
+    this.maxShield = this.shipDef.stats.shield + (up.shield || 0) * 18;
+    this.shield = this.maxShield;
+    this.shieldRegenDelay = 0;
+    this.invulnTimer = 1.5;
+
+    this.moveSpeed = this.shipDef.stats.speed * (1 + (up.thrusters || 0) * 0.06);
+    this.permanentDamageMult = 1 + (up.weapons || 0) * 0.1;
+    this.ultChargeMult = this.shipDef.stats.ultChargeRate * (1 + (up.reactor || 0) * 0.14);
+
+    // Always start at MK-I Pulse so weapon evolution feels rewarding every run!
+    this.weapons.reset(this.shipDef, 0);
+
+    this.playerPos.set(0, 0, 10.5);
+    this.playerVel.set(0, 0, 0);
+    this._spawnPlayerMesh(this.shipDef.id);
+    this.playerMesh.rotation.set(0, 0, 0);
+
+    this.ultCharge = 25;
+    this.score = 0;
+    this.combo = 0;
+    this.comboTimer = 0;
+    this.kills = 0;
+    this.creditsEarned = 0;
+    this.damageTaken = 0;
+
+    this.waveIndex = 0;
+    this.waveTimer = this.currentSector.waves[0]?.delay || 1.2;
+    this.bossWarningTimer = 0;
+    this.bossSpawned = false;
+    this.victoryDelayTimer = 0;
+
+    this.mode = 'playing';
+    this.sound.init();
+    this.sound.setBGMMode('combat');
+    this._emitHud(true);
+  }
+
+  _applySectorAtmosphere(sector) {
+    const theme = sector.theme;
+    this.scene.background = new THREE.Color(theme.bgTop);
+    this.scene.fog.color.set(theme.bgBottom);
+    this.ambientLight.color.setHex(theme.ambientColor);
+    this.dirLight.color.setHex(theme.dirLightColor);
+    this.rimLight.color.setHex(theme.nebulaPrimary);
+    this.vfx.applyTheme(theme);
+  }
+
+  pause() {
+    if (this.mode !== 'playing') return;
+    this.mode = 'paused';
+    this.callbacks.onPauseChange?.(true);
+  }
+
+  resume() {
+    if (this.mode !== 'paused') return;
+    this.mode = 'playing';
+    this.lastFrameTime = performance.now();
+    this.callbacks.onPauseChange?.(false);
+  }
+
+  triggerUltimateFromUI() {
+    if (this.mode === 'playing') {
+      this.input.triggerUltimate();
+    }
+  }
+
+  _clearPickups() {
+    for (const p of this.pickups) {
+      this.scene.remove(p.mesh);
+    }
+    this.pickups = [];
+  }
+
+  _spawnPickup(pos, forcedType = null) {
+    let type = forcedType;
+    if (!type) {
+      const r = Math.random();
+      if (r < 0.56) type = 'weapon';
+      else if (r < 0.72) type = 'ult';
+      else if (r < 0.84) type = 'shield';
+      else if (r < 0.93) type = 'heal';
+      else type = 'overdrive';
+    }
+    const mesh = buildPickupMesh(type);
+    mesh.position.set(pos.x, 0, pos.z);
+    this.scene.add(mesh);
+    this.pickups.push({
+      type,
+      mesh,
+      vx: (Math.random() - 0.5) * 3.5,
+      vz: 6.2 + Math.random() * 2.0,
+      age: 0
+    });
+  }
+
+  _animateThrusters(boostAmount = 1.0) {
+    if (!this.playerMesh?.userData?.flames) return;
+    for (const flame of this.playerMesh.userData.flames) {
+      const flicker = 0.82 + Math.random() * 0.38;
+      flame.scale.set(1.0, 1.0, boostAmount * flicker);
+    }
+  }
+
+  _loop(now) {
+    requestAnimationFrame(this._loop);
+    const dt = Math.min(0.05, (now - this.lastFrameTime) / 1000);
+    this.lastFrameTime = now;
+
+    if (this.mode === 'paused') {
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
+
+    this.elapsed += dt;
+
+    if (this.mode === 'preview') {
+      this._updatePreview(dt);
+    } else if (this.mode === 'hangar') {
+      this._updateHangar(dt);
+    } else if (this.mode === 'playing') {
+      this._updatePlaying(dt);
+    } else {
+      // victory or gameover gentle drift
+      this.vfx.update(dt, 0.5);
+      this._animateThrusters(0.7);
+      if (this.playerMesh && this.mode === 'victory') {
+        this.playerMesh.position.z -= 12 * dt;
+        this.playerMesh.rotation.z = Math.sin(this.elapsed * 2) * 0.2;
+      }
+    }
+
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  _updatePreview(dt) {
+    this.vfx.update(dt, 1.15);
+
+    // Dynamic cinematic space cruise for the landing preview
+    const targetX = Math.sin(this.elapsed * 0.72) * 5.2;
+    const targetY = Math.sin(this.elapsed * 1.15) * 0.75;
+    const targetZ = 2.0 + Math.cos(this.elapsed * 0.55) * 2.2;
+
+    const dx = targetX - this.playerPos.x;
+    this.playerPos.set(targetX, targetY, targetZ);
+    this.playerMesh.position.copy(this.playerPos);
+    this.playerMesh.rotation.z = THREE.MathUtils.lerp(this.playerMesh.rotation.z, -dx * 1.8, dt * 4);
+    this.playerMesh.rotation.x = Math.sin(this.elapsed * 0.9) * 0.08;
+    this.playerMesh.rotation.y = Math.sin(this.elapsed * 0.4) * 0.14;
+    this._animateThrusters(1.25);
+
+    // Cinematic angled chase camera showing the 3D fighter clearly on the right/center
+    const camX = -3.8 + Math.sin(this.elapsed * 0.35) * 1.8;
+    const camY = 6.2 + Math.cos(this.elapsed * 0.45) * 0.8;
+    const camZ = 12.2;
+    this.camera.position.lerp(new THREE.Vector3(camX, camY, camZ), dt * 3);
+    this.camera.lookAt(this.playerPos.x - 1.2, this.playerPos.y, this.playerPos.z - 5.5);
+
+    // Occasional stylish preview pulse bolts
+    this.previewFireTimer -= dt;
+    if (this.previewFireTimer <= 0) {
+      this.previewFireTimer = 2.1 + Math.random() * 1.5;
+      const offset = this.shipDef.id === 'viper' ? 1.25 : 0.72;
+      [-offset, offset].forEach((ox) => {
+        this.weapons._spawnBullet(
+          new THREE.Vector3(this.playerPos.x + ox, this.playerPos.y, this.playerPos.z - 2.0),
+          0,
+          -62,
+          0,
+          this.shipDef.colors.bulletColor,
+          this.shipDef.weaponStyle.projectileShape
+        );
+      });
+    }
+    this.weapons.update(dt, this.elapsed, this.playerPos, false, [], 1.0);
+  }
+
+  _updateHangar(dt) {
+    this.vfx.update(dt, 0.25);
+    if (!this.hangarDragging) {
+      this.hangarOrbitAngle += dt * 0.48;
+    }
+    this.playerMesh.position.set(0, Math.sin(this.elapsed * 1.8) * 0.16, 0);
+    this.playerMesh.rotation.set(0.08, this.hangarOrbitAngle, Math.sin(this.elapsed * 0.9) * 0.06);
+    this._animateThrusters(0.95);
+
+    this.camera.position.lerp(new THREE.Vector3(0, 3.2, 8.2), dt * 5);
+    this.camera.lookAt(0, 0.1, 0);
+  }
+
+  _updatePlaying(dt) {
+    const warp = this.weapons.ultActive ? 1.85 : 1.0;
+    this.vfx.update(dt, warp);
+
+    // 1. Player Movement (WASD / Arrow keys + optional Touch/Mouse follow)
+    const move = this.input.getMoveVector();
+    let vx = move.x * this.moveSpeed;
+    let vz = move.z * this.moveSpeed;
+
+    if (this.input.pointerActive || (this.settings?.mouseAimMove && move.x === 0 && move.z === 0)) {
+      const targetX = THREE.MathUtils.clamp(this.input.pointerNdcX * 21, BOUNDS.minX, BOUNDS.maxX);
+      const targetZ = THREE.MathUtils.clamp(this.input.pointerNdcY * 17, BOUNDS.minZ, BOUNDS.maxZ);
+      vx = THREE.MathUtils.clamp((targetX - this.playerPos.x) * 8.5, -this.moveSpeed * 1.2, this.moveSpeed * 1.2);
+      vz = THREE.MathUtils.clamp((targetZ - this.playerPos.z) * 8.5, -this.moveSpeed * 1.2, this.moveSpeed * 1.2);
+    }
+
+    this.playerVel.x = THREE.MathUtils.lerp(this.playerVel.x, vx, Math.min(1, dt * 14));
+    this.playerVel.z = THREE.MathUtils.lerp(this.playerVel.z, vz, Math.min(1, dt * 14));
+
+    this.playerPos.x = THREE.MathUtils.clamp(this.playerPos.x + this.playerVel.x * dt, BOUNDS.minX, BOUNDS.maxX);
+    this.playerPos.z = THREE.MathUtils.clamp(this.playerPos.z + this.playerVel.z * dt, BOUNDS.minZ, BOUNDS.maxZ);
+    this.playerPos.y = 0;
+
+    this.playerMesh.position.copy(this.playerPos);
+
+    // Smooth 3D banking/roll & pitch when maneuvering!
+    const targetRoll = -this.playerVel.x * 0.022;
+    const targetPitch = -this.playerVel.z * 0.008;
+    this.playerMesh.rotation.z = THREE.MathUtils.lerp(this.playerMesh.rotation.z, targetRoll, dt * 12);
+    this.playerMesh.rotation.x = THREE.MathUtils.lerp(this.playerMesh.rotation.x, targetPitch, dt * 12);
+    this.playerMesh.rotation.y = 0;
+
+    const boostFlame = this.playerVel.z < -4 ? 1.55 : this.playerVel.z > 4 ? 0.65 : 1.05;
+    this._animateThrusters(this.weapons.ultActive ? 1.9 : boostFlame);
+
+    // Shield visual decay & invulnerability blink
+    if (this.invulnTimer > 0) {
+      this.invulnTimer = Math.max(0, this.invulnTimer - dt);
+      this.playerMesh.visible = Math.floor(this.invulnTimer * 18) % 2 === 0 || this.weapons.ultActive;
+    } else {
+      this.playerMesh.visible = true;
+    }
+
+    if (this.playerShieldDome) {
+      this.playerShieldDome.material.opacity = Math.max(0, this.playerShieldDome.material.opacity - dt * 2.2);
+      this.playerShieldDome.rotation.y += dt * 2;
+    }
+
+    // Shield auto-regen
+    if (this.shieldRegenDelay > 0) {
+      this.shieldRegenDelay -= dt;
+    } else if (this.shield < this.maxShield) {
+      const regenRate = 8 + (this.saveData?.upgrades?.shield || 0) * 2.5;
+      this.shield = Math.min(this.maxShield, this.shield + regenRate * dt);
+    }
+
+    // Combo decay
+    if (this.combo > 0) {
+      this.comboTimer -= dt;
+      if (this.comboTimer <= 0) {
+        this.combo = 0;
+      }
+    }
+
+    // 2. Ultimate Activation
+    if (this.input.consumeUltimate() && this.ultCharge >= 100 && !this.weapons.ultActive) {
+      this.ultCharge = 0;
+      this.invulnTimer = Math.max(this.invulnTimer, this.shipDef.ultimate.duration);
+      this.weapons.activateUltimate(this.playerPos, this.enemies.enemies);
+      this.enemies.clearEnemyBullets();
+      this.callbacks.onBanner?.(this.shipDef.ultimate.name, 'ULTIMATE UNLEASHED!', 'ult');
+    }
+
+    // Passive slight ult trickle
+    if (!this.weapons.ultActive) {
+      this.ultCharge = Math.min(100, this.ultCharge + dt * 1.4 * this.ultChargeMult);
+    }
+
+    // 3. Weapons Update
+    const isFiring = this.input.isFiring(this.settings?.autoFire);
+    const ultHits = this.weapons.update(
+      dt,
+      this.elapsed,
+      this.playerPos,
+      isFiring,
+      this.enemies.enemies,
+      this.permanentDamageMult
+    );
+
+    if (this.weapons.ultActive && this.enemies.enemyBullets.length > 0) {
+      // Vaporize incoming bullets near the ultimate beams
+      for (let i = this.enemies.enemyBullets.length - 1; i >= 0; i--) {
+        const eb = this.enemies.enemyBullets[i];
+        if (Math.abs(eb.mesh.position.x - this.playerPos.x) < 7.5) {
+          this.vfx.spawnHitSparks(eb.mesh.position, 0x45f8ff);
+          this.enemies.removeBulletAt(i);
+        }
+      }
+    }
+
+    for (const hit of ultHits) {
+      this._applyDamageToEnemy(hit.enemy, hit.damage);
+    }
+
+    // 4. Wave & Boss Spawning
+    this._updateWaveProgression(dt);
+
+    // 5. Enemies Update
+    this.enemies.update(dt, this.playerPos, this.currentSector.difficulty);
+
+    // 6. Collisions
+    this._handleCollisions();
+
+    // 7. Pickups Update
+    this._updatePickups(dt);
+
+    // 8. Dynamic 3D Combat Camera + Shake
+    const shake = this.vfx.getShakeOffset(dt, this.settings?.screenShake !== false);
+    const desiredCamX = this.playerPos.x * 0.24 + shake.x;
+    const desiredCamY = 33.5 + shake.y;
+    const desiredCamZ = 27.5 + this.playerPos.z * 0.12;
+    this.camera.position.lerp(new THREE.Vector3(desiredCamX, desiredCamY, desiredCamZ), Math.min(1, dt * 8));
+    this.camera.lookAt(this.playerPos.x * 0.14, 0, -5.5);
+
+    // 9. Victory Delay Check
+    if (this.victoryDelayTimer > 0) {
+      this.victoryDelayTimer -= dt;
+      if (this.victoryDelayTimer <= 0) {
+        this._completeSector();
+      }
+    }
+
+    // 10. Emit HUD state smoothly (~20Hz)
+    this.hudEmitTimer -= dt;
+    if (this.hudEmitTimer <= 0) {
+      this.hudEmitTimer = 0.05;
+      this._emitHud();
+    }
+  }
+
+  _updateWaveProgression(dt) {
+    if (this.victoryDelayTimer > 0) return;
+
+    const waves = this.currentSector.waves;
+    if (this.waveIndex < waves.length) {
+      this.waveTimer -= dt;
+      // Accelerate next wave if screen is already cleared!
+      if (this.enemies.enemies.length === 0 && this.waveTimer > 1.1) {
+        this.waveTimer = 1.1;
+      }
+      if (this.waveTimer <= 0) {
+        const wave = waves[this.waveIndex];
+        this.enemies.spawnWave(wave, this.currentSector.difficulty);
+        this.waveIndex++;
+        this.waveTimer = waves[this.waveIndex]?.delay || 4.0;
+      }
+    } else if (!this.bossSpawned) {
+      // Wait for regular enemies to clear before boss warning
+      if (this.enemies.enemies.length === 0) {
+        if (this.bossWarningTimer === 0) {
+          this.bossWarningTimer = 2.6;
+          this.sound.playBossWarning();
+          this.sound.setBGMMode('boss');
+          this.callbacks.onBanner?.(
+            `WARNING: ${this.currentSector.boss.name}`,
+            this.currentSector.boss.title,
+            'boss'
+          );
+        } else {
+          this.bossWarningTimer -= dt;
+          if (this.bossWarningTimer <= 0) {
+            this.bossSpawned = true;
+            this.enemies.spawnBoss(this.currentSector.boss, this.currentSector.difficulty);
+          }
+        }
+      }
+    }
+  }
+
+  _applyDamageToEnemy(enemy, damage) {
+    if (enemy.dead) return;
+    const killed = this.enemies.damageEnemy(enemy, damage);
+    if (!this.weapons.ultActive) {
+      this.ultCharge = Math.min(100, this.ultCharge + (killed ? 4.8 : 0.45) * this.ultChargeMult);
+    }
+
+    if (killed) {
+      this.kills++;
+      this.combo++;
+      this.comboTimer = 3.6;
+      const mult = Math.min(8, 1 + Math.floor(this.combo / 4));
+      this.score += enemy.score * mult;
+      this.creditsEarned += enemy.isBoss ? this.currentSector.rewardCredits : Math.round(6 + this.currentSector.difficulty * 2);
+
+      // Award base weapon XP on every kill + drop upgrade cores!
+      const upgraded = this.weapons.addXp(Math.round(enemy.xp * 0.45));
+      if (upgraded) {
+        this._onWeaponTierUp(upgraded);
+      }
+
+      if (enemy.isBoss) {
+        this.enemies.clearEnemyBullets();
+        // Chain-detonate any remaining boss minions
+        for (let k = this.enemies.enemies.length - 1; k >= 0; k--) {
+          const minion = this.enemies.enemies[k];
+          if (!minion.dead) {
+            this.enemies.damageEnemy(minion, 99999);
+          }
+        }
+        this.victoryDelayTimer = 2.1;
+        this.callbacks.onBanner?.('SECTOR BOSS DESTROYED!', `+${this.currentSector.rewardCredits} CREDITS`, 'upgrade');
+      } else {
+        // High drop chance early so the player feels the weapon upgrade loop quickly!
+        const dropChance = this.weapons.currentTier.level < 4 ? 0.44 : 0.30;
+        if (Math.random() < dropChance) {
+          this._spawnPickup(enemy.mesh.position);
+        }
+      }
+    }
+  }
+
+  _onWeaponTierUp(tier) {
+    this.sound.playPickup(true);
+    this.vfx.spawnShockwave(this.playerPos, 0x00f6ff, 7.5);
+    this.callbacks.onBanner?.(`WEAPON UPGRADE: ${tier.name}`, tier.summary, 'upgrade');
+  }
+
+  _handleCollisions() {
+    // 1. Player Bullets vs Enemies
+    for (let i = this.weapons.bullets.length - 1; i >= 0; i--) {
+      const b = this.weapons.bullets[i];
+      let removeBullet = false;
+
+      for (let j = this.enemies.enemies.length - 1; j >= 0; j--) {
+        const e = this.enemies.enemies[j];
+        if (e.dead || b.hitIds.has(e.id)) continue;
+
+        const dx = b.mesh.position.x - e.mesh.position.x;
+        const dz = b.mesh.position.z - e.mesh.position.z;
+        const hitDist = b.radius + e.radius;
+        if (dx * dx + dz * dz <= hitDist * hitDist) {
+          b.hitIds.add(e.id);
+          this.vfx.spawnHitSparks(b.mesh.position, b.isMissile ? 0xffaa2b : 0x55eeff);
+          this.sound.playHit();
+          this._applyDamageToEnemy(e, b.damage);
+
+          if (!b.piercing) {
+            removeBullet = true;
+            break;
+          }
+        }
+      }
+
+      if (removeBullet) {
+        this.weapons.removeBulletAt(i);
+      }
+    }
+
+    // 2. Enemy Bullets vs Player
+    const playerHitRadius = 0.95;
+    for (let i = this.enemies.enemyBullets.length - 1; i >= 0; i--) {
+      const eb = this.enemies.enemyBullets[i];
+      const dx = eb.mesh.position.x - this.playerPos.x;
+      const dz = eb.mesh.position.z - this.playerPos.z;
+      const hitDist = eb.radius + playerHitRadius;
+      if (dx * dx + dz * dz <= hitDist * hitDist) {
+        this.enemies.removeBulletAt(i);
+        this._damagePlayer(eb.damage);
+      }
+    }
+
+    // 3. Enemy Ships vs Player Hull
+    for (let i = this.enemies.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies.enemies[i];
+      if (e.dead) continue;
+      const dx = e.mesh.position.x - this.playerPos.x;
+      const dz = e.mesh.position.z - this.playerPos.z;
+      const hitDist = e.radius * 0.8 + playerHitRadius;
+      if (dx * dx + dz * dz <= hitDist * hitDist) {
+        this._damagePlayer(e.isBoss ? 28 : 22);
+        if (!e.isBoss) {
+          this._applyDamageToEnemy(e, 999);
+        }
+      }
+    }
+  }
+
+  _damagePlayer(amount) {
+    if (this.invulnTimer > 0 || this.weapons.ultActive || this.victoryDelayTimer > 0) return;
+
+    this.invulnTimer = 0.55;
+    this.shieldRegenDelay = 3.5;
+    this.damageTaken += amount;
+    this.combo = 0;
+
+    this.sound.playPlayerDamage();
+    this.vfx.addShake(0.65);
+    this.vfx.spawnHitSparks(this.playerPos, 0xff3b5c);
+
+    if (this.playerShieldDome && this.shield > 0) {
+      this.playerShieldDome.material.opacity = 0.72;
+    }
+
+    let remaining = amount;
+    if (this.shield > 0) {
+      const absorbed = Math.min(this.shield, remaining);
+      this.shield -= absorbed;
+      remaining -= absorbed;
+    }
+    if (remaining > 0) {
+      this.hp = Math.max(0, this.hp - remaining);
+    }
+
+    if (this.hp <= 0) {
+      this._triggerGameOver();
+    }
+    this._emitHud(true);
+  }
+
+  _updatePickups(dt) {
+    for (let i = this.pickups.length - 1; i >= 0; i--) {
+      const p = this.pickups[i];
+      p.age += dt;
+      p.mesh.rotation.y += dt * 2.8;
+      if (p.mesh.userData.halo) {
+        p.mesh.userData.halo.rotation.x += dt * 3.4;
+      }
+
+      // Magnetic pull toward player when close
+      const dx = this.playerPos.x - p.mesh.position.x;
+      const dz = this.playerPos.z - p.mesh.position.z;
+      const dist = Math.hypot(dx, dz);
+
+      if (dist < 7.2) {
+        const pull = 28 * dt;
+        p.mesh.position.x += (dx / (dist || 1)) * pull;
+        p.mesh.position.z += (dz / (dist || 1)) * pull;
+      } else {
+        p.mesh.position.x += p.vx * dt;
+        p.mesh.position.z += p.vz * dt;
+        p.vx *= 0.96;
+      }
+
+      if (dist < 2.15) {
+        this._collectPickup(p.type);
+        this.scene.remove(p.mesh);
+        this.pickups.splice(i, 1);
+        continue;
+      }
+
+      if (p.mesh.position.z > 22) {
+        this.scene.remove(p.mesh);
+        this.pickups.splice(i, 1);
+      }
+    }
+  }
+
+  _collectPickup(type) {
+    this.score += 75;
+    if (type === 'weapon') {
+      const upgraded = this.weapons.addXp(52);
+      if (upgraded) {
+        this._onWeaponTierUp(upgraded);
+      } else {
+        this.sound.playPickup(false);
+        this.vfx.spawnHitSparks(this.playerPos, 0x00f6ff);
+      }
+    } else if (type === 'shield') {
+      this.shield = Math.min(this.maxShield, this.shield + this.maxShield * 0.45);
+      this.sound.playPickup(false);
+      this.callbacks.onBanner?.('SHIELD RECHARGED', '+45% DEFLECTOR ENERGY', 'info');
+    } else if (type === 'heal') {
+      this.hp = Math.min(this.maxHp, this.hp + this.maxHp * 0.3);
+      this.sound.playPickup(false);
+      this.callbacks.onBanner?.('HULL REPAIRED', '+30% INTEGRITY', 'info');
+    } else if (type === 'ult') {
+      this.ultCharge = Math.min(100, this.ultCharge + 28);
+      this.sound.playPickup(false);
+      this.callbacks.onBanner?.('NOVA CELL', '+28% ULTIMATE CHARGE', 'info');
+    } else if (type === 'overdrive') {
+      this.weapons.activateOverdrive(7.5);
+      this.sound.playPickup(true);
+      this.callbacks.onBanner?.('OVERDRIVE CORE!', 'HYPER FIRE RATE BOOSTED', 'ult');
+    }
+  }
+
+  _completeSector() {
+    this.mode = 'victory';
+    this.sound.playPickup(true);
+    this.sound.setBGMMode('menu');
+    const hpRatio = this.hp / this.maxHp;
+    const rank = hpRatio >= 0.85 ? 'S' : hpRatio >= 0.6 ? 'A' : hpRatio >= 0.35 ? 'B' : 'C';
+    this.callbacks.onVictory?.({
+      sectorId: this.currentSector.id,
+      sectorName: this.currentSector.name,
+      score: this.score,
+      kills: this.kills,
+      credits: this.creditsEarned,
+      weaponLevel: this.weapons.currentTier.level,
+      rank
+    });
+  }
+
+  _triggerGameOver() {
+    this.mode = 'gameover';
+    this.vfx.spawnExplosion(this.playerPos, 0x00e5ff, 2.4);
+    this.sound.playExplosion(true);
+    this.sound.setBGMMode('menu');
+    this.playerMesh.visible = false;
+
+    this.callbacks.onGameOver?.({
+      sectorId: this.currentSector.id,
+      sectorName: this.currentSector.name,
+      score: this.score,
+      kills: this.kills,
+      credits: Math.round(this.creditsEarned * 0.65),
+      weaponLevel: this.weapons.currentTier.level
+    });
+  }
+
+  _emitHud(force = false) {
+    if (!this.callbacks.onHudUpdate) return;
+    if (!force && this.mode !== 'playing') return;
+
+    const totalWaves = this.currentSector.waves.length;
+    const boss = this.enemies.boss;
+
+    this.callbacks.onHudUpdate({
+      sectorId: this.currentSector.id,
+      sectorName: this.currentSector.name,
+      hp: Math.ceil(this.hp),
+      maxHp: this.maxHp,
+      shield: Math.ceil(this.shield),
+      maxShield: this.maxShield,
+      ultCharge: Math.floor(this.ultCharge),
+      ultActive: this.weapons.ultActive,
+      ultName: this.shipDef.ultimate.shortName,
+      score: this.score,
+      combo: this.combo,
+      weaponTier: this.weapons.currentTier,
+      weaponProgress: this.weapons.getNextTierProgress(),
+      overdriveActive: this.weapons.overdriveTimer > 0,
+      waveCurrent: Math.min(this.waveIndex, totalWaves),
+      waveTotal: totalWaves,
+      boss: boss
+        ? {
+            name: boss.bossDef.name,
+            title: boss.bossDef.title,
+            hp: Math.max(0, Math.ceil(boss.hp)),
+            maxHp: boss.maxHp
+          }
+        : null
+    });
+  }
+}

@@ -1,0 +1,346 @@
+import * as THREE from 'three';
+import { buildAsteroidMesh } from './ShipBuilder.js';
+
+function makeGlowTexture(colorHex) {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const col = new THREE.Color(colorHex);
+  const r = Math.round(col.r * 255);
+  const g = Math.round(col.g * 255);
+  const b = Math.round(col.b * 255);
+
+  const grad = ctx.createRadialGradient(size / 2, size / 2, 4, size / 2, size / 2, size / 2);
+  grad.addColorStop(0, `rgba(${r},${g},${b},0.65)`);
+  grad.addColorStop(0.35, `rgba(${r},${g},${b},0.28)`);
+  grad.addColorStop(0.7, `rgba(${r},${g},${b},0.08)`);
+  grad.addColorStop(1, `rgba(${r},${g},${b},0)`);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+export class VFXManager {
+  constructor(scene) {
+    this.scene = scene;
+    this.particles = [];
+    this.shockwaves = [];
+    this.nebulaSprites = [];
+    this.asteroids = [];
+    this.starPoints = null;
+    this.starSpeed = 1.0;
+    this.shakeIntensity = 0;
+    this.graphicsQuality = 'high';
+
+    this.sharedSparkGeo = new THREE.OctahedronGeometry(0.18, 0);
+    this.sharedRingGeo = new THREE.RingGeometry(0.4, 0.72, 24);
+    this.sharedRingGeo.rotateX(-Math.PI / 2);
+
+    this._initStarfield();
+  }
+
+  setGraphicsQuality(quality) {
+    this.graphicsQuality = quality || 'high';
+  }
+
+  _initStarfield() {
+    if (this.starPoints) {
+      this.scene.remove(this.starPoints);
+      this.starPoints.geometry.dispose();
+    }
+    const count = 1300;
+    const positions = new Float32Array(count * 3);
+    const colors = new Float32Array(count * 3);
+
+    for (let i = 0; i < count; i++) {
+      positions[i * 3] = (Math.random() - 0.5) * 160;
+      positions[i * 3 + 1] = -32 + Math.random() * 44;
+      positions[i * 3 + 2] = -140 + Math.random() * 190;
+
+      const tint = 0.72 + Math.random() * 0.28;
+      colors[i * 3] = tint;
+      colors[i * 3 + 1] = tint * (0.9 + Math.random() * 0.1);
+      colors[i * 3 + 2] = 1.0;
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+    const mat = new THREE.PointsMaterial({
+      size: 0.42,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.9,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+
+    this.starPoints = new THREE.Points(geo, mat);
+    this.scene.add(this.starPoints);
+  }
+
+  applyTheme(theme) {
+    this.starSpeed = theme.starSpeed || 1.0;
+
+    // Clear old nebula sprites
+    for (const s of this.nebulaSprites) {
+      this.scene.remove(s);
+      s.material.map?.dispose();
+      s.material.dispose();
+    }
+    this.nebulaSprites = [];
+
+    // Spawn layered cosmic nebula clouds beneath & behind the combat plane
+    const tex1 = makeGlowTexture(theme.nebulaPrimary || 0x265cff);
+    const tex2 = makeGlowTexture(theme.nebulaSecondary || 0x9b2cff);
+    const cloudCount = this.graphicsQuality === 'low' ? 6 : 12;
+
+    for (let i = 0; i < cloudCount; i++) {
+      const usePrimary = i % 2 === 0;
+      const mat = new THREE.SpriteMaterial({
+        map: usePrimary ? tex1 : tex2,
+        transparent: true,
+        opacity: 0.28 + Math.random() * 0.24,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      const sprite = new THREE.Sprite(mat);
+      const scale = 32 + Math.random() * 46;
+      sprite.scale.set(scale, scale, 1);
+      sprite.position.set(
+        (Math.random() - 0.5) * 90,
+        -18 - Math.random() * 24,
+        -110 + Math.random() * 145
+      );
+      sprite.userData.speed = 3.2 + Math.random() * 3.5;
+      this.scene.add(sprite);
+      this.nebulaSprites.push(sprite);
+    }
+
+    // Clear & rebuild background 3D asteroids
+    for (const ast of this.asteroids) {
+      this.scene.remove(ast.mesh);
+      ast.mesh.geometry.dispose();
+      ast.mesh.material.dispose();
+    }
+    this.asteroids = [];
+
+    const astCount =
+      this.graphicsQuality === 'low'
+        ? Math.max(4, Math.floor((theme.asteroidCount || 12) * 0.5))
+        : theme.asteroidCount || 14;
+
+    for (let i = 0; i < astCount; i++) {
+      const radius = 0.8 + Math.random() * 2.2;
+      const mesh = buildAsteroidMesh(theme.asteroidColor || 0x565c6b, radius);
+      // Keep asteroids mostly below or off to the sides so they add gorgeous 3D depth without cluttering hitboxes
+      const sideBias = Math.random() < 0.65 ? -4.5 - Math.random() * 12 : -2.5 - Math.random() * 6;
+      mesh.position.set(
+        (Math.random() - 0.5) * 65,
+        sideBias,
+        -100 + Math.random() * 135
+      );
+      this.scene.add(mesh);
+      this.asteroids.push({
+        mesh,
+        rotX: (Math.random() - 0.5) * 0.9,
+        rotY: (Math.random() - 0.5) * 0.9,
+        speed: 8 + Math.random() * 12
+      });
+    }
+  }
+
+  addShake(amount) {
+    this.shakeIntensity = Math.min(1.8, this.shakeIntensity + amount);
+  }
+
+  getShakeOffset(dt, enabled = true) {
+    if (this.shakeIntensity <= 0.005) {
+      this.shakeIntensity = 0;
+      return { x: 0, y: 0 };
+    }
+    const mag = enabled ? this.shakeIntensity : 0;
+    this.shakeIntensity = Math.max(0, this.shakeIntensity - dt * 3.8);
+    return {
+      x: (Math.random() - 0.5) * mag * 1.1,
+      y: (Math.random() - 0.5) * mag * 1.1
+    };
+  }
+
+  spawnExplosion(position, color = 0xff7722, scale = 1.0) {
+    const countBase = this.graphicsQuality === 'low' ? 10 : this.graphicsQuality === 'medium' ? 18 : 26;
+    const count = Math.round(countBase * Math.min(2.2, scale));
+
+    for (let i = 0; i < count; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: i % 3 === 0 ? 0xffffff : color,
+        transparent: true,
+        opacity: 1.0
+      });
+      const mesh = new THREE.Mesh(this.sharedSparkGeo, mat);
+      mesh.position.copy(position);
+      const s = (0.55 + Math.random() * 1.15) * scale;
+      mesh.scale.setScalar(s);
+
+      const theta = Math.random() * Math.PI * 2;
+      const phi = (Math.random() - 0.5) * Math.PI;
+      const spd = (6 + Math.random() * 16) * (0.7 + scale * 0.4);
+      const vel = new THREE.Vector3(
+        Math.cos(theta) * Math.cos(phi) * spd,
+        Math.sin(phi) * spd * 0.6,
+        Math.sin(theta) * Math.cos(phi) * spd
+      );
+
+      this.scene.add(mesh);
+      this.particles.push({
+        mesh,
+        vel,
+        life: 0.35 + Math.random() * 0.4,
+        maxLife: 0.75,
+        rotSpeed: 6 + Math.random() * 6
+      });
+    }
+
+    this.spawnShockwave(position, color, scale * 1.6);
+  }
+
+  spawnHitSparks(position, color = 0x55eeff) {
+    const count = this.graphicsQuality === 'low' ? 3 : 6;
+    for (let i = 0; i < count; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color,
+        transparent: true,
+        opacity: 1
+      });
+      const mesh = new THREE.Mesh(this.sharedSparkGeo, mat);
+      mesh.position.copy(position);
+      mesh.scale.setScalar(0.45);
+      const vel = new THREE.Vector3(
+        (Math.random() - 0.5) * 12,
+        (Math.random() - 0.5) * 6,
+        (Math.random() - 0.5) * 12
+      );
+      this.scene.add(mesh);
+      this.particles.push({
+        mesh,
+        vel,
+        life: 0.16 + Math.random() * 0.12,
+        maxLife: 0.28,
+        rotSpeed: 10
+      });
+    }
+  }
+
+  spawnShockwave(position, color = 0x00e5ff, maxScale = 3.5) {
+    const mat = new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity: 0.9,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    const mesh = new THREE.Mesh(this.sharedRingGeo, mat);
+    mesh.position.copy(position);
+    mesh.position.y += 0.15;
+    mesh.scale.setScalar(0.3);
+    this.scene.add(mesh);
+    this.shockwaves.push({
+      mesh,
+      life: 0.38,
+      maxLife: 0.38,
+      maxScale
+    });
+  }
+
+  update(dt, warpFactor = 1.0) {
+    // Scroll starfield
+    if (this.starPoints) {
+      const pos = this.starPoints.geometry.attributes.position;
+      const moveZ = 34 * this.starSpeed * warpFactor * dt;
+      for (let i = 0; i < pos.count; i++) {
+        let z = pos.getZ(i) + moveZ;
+        if (z > 48) {
+          z = -142;
+          pos.setX(i, (Math.random() - 0.5) * 160);
+        }
+        pos.setZ(i, z);
+      }
+      pos.needsUpdate = true;
+    }
+
+    // Drift nebulae
+    for (const s of this.nebulaSprites) {
+      s.position.z += s.userData.speed * warpFactor * dt;
+      if (s.position.z > 45) {
+        s.position.z = -115;
+        s.position.x = (Math.random() - 0.5) * 90;
+      }
+    }
+
+    // Drift asteroids
+    for (const ast of this.asteroids) {
+      ast.mesh.position.z += ast.speed * warpFactor * dt;
+      ast.mesh.rotation.x += ast.rotX * dt;
+      ast.mesh.rotation.y += ast.rotY * dt;
+      if (ast.mesh.position.z > 36) {
+        ast.mesh.position.z = -105;
+        ast.mesh.position.x = (Math.random() - 0.5) * 68;
+      }
+    }
+
+    // Update explosion particles
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.life -= dt;
+      if (p.life <= 0) {
+        this.scene.remove(p.mesh);
+        p.mesh.material.dispose();
+        this.particles.splice(i, 1);
+        continue;
+      }
+      p.mesh.position.addScaledVector(p.vel, dt);
+      p.vel.multiplyScalar(0.95);
+      p.mesh.rotation.x += p.rotSpeed * dt;
+      p.mesh.rotation.y += p.rotSpeed * dt;
+      const ratio = p.life / p.maxLife;
+      p.mesh.material.opacity = Math.min(1, ratio * 1.3);
+      p.mesh.scale.multiplyScalar(0.96);
+    }
+
+    // Update shockwaves
+    for (let i = this.shockwaves.length - 1; i >= 0; i--) {
+      const s = this.shockwaves[i];
+      s.life -= dt;
+      if (s.life <= 0) {
+        this.scene.remove(s.mesh);
+        s.mesh.material.dispose();
+        this.shockwaves.splice(i, 1);
+        continue;
+      }
+      const prog = 1 - s.life / s.maxLife;
+      const sc = 0.3 + prog * s.maxScale;
+      s.mesh.scale.set(sc, sc, sc);
+      s.mesh.material.opacity = (1 - prog) * 0.85;
+    }
+  }
+
+  clearEffects() {
+    for (const p of this.particles) {
+      this.scene.remove(p.mesh);
+      p.mesh.material.dispose();
+    }
+    this.particles = [];
+    for (const s of this.shockwaves) {
+      this.scene.remove(s.mesh);
+      s.mesh.material.dispose();
+    }
+    this.shockwaves = [];
+  }
+}
