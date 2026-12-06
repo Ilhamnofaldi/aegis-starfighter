@@ -554,205 +554,363 @@ export function buildValkyrieMesh() {
 }
 
 /**
- * Ship 2: PHANTOM VIPER-X (High-fidelity 3D build faithfully matching uploaded_media_1)
- * - Ultra-sleek dark obsidian/gunmetal sculpted stealth fuselage with sharp needle nose
- * - Glossy elongated dark teardrop canopy with metallic ridge trim
- * - Sculpted curved stealth wings flowing into bulky outboard contoured engine nacelles
- * - Signature twin forward-protruding glowing electric-cyan Plasma Lance Cannons with glowing muzzle rings!
- * - Crisp glowing cyan LED trim lines tracing fuselage chines, wings, and intakes
+ * Ship 2: PHANTOM VIPER-X (Ultra-detailed, seamlessly bolted 3D build faithfully matching uploaded_media_1)
+ * - Brushed steel-blue & deep obsidian curved stealth fuselage with razor-sharp needle nose
+ * - Glossy elongated dark teardrop canopy with metallic side sills & stepped armored rear spine
+ * - Sculpted swept stealth wings with crisp cyan LED trim lines & micro sensor grids
+ * - Contoured aerodynamic outboard engine nacelles with recessed air-intakes & cyan afterburners
+ * - Hero feature: Twin protruding wing-mounted glowing electric-cyan Plasma Lance Cannons with root plasma flare!
  */
 export function buildViperMesh() {
   const group = new THREE.Group();
 
-  const obsidianArmor = matArmor(0x243044, 0x0b1018, 0.84, 0.24);
-  const slateArmor = matArmor(0x475c78, 0x16202e, 0.8, 0.26);
-  const darkAlloy = matMetal(0x121822, 0.9, 0.22);
-  const cyanPlasma = matEmissive(0x00f6ff, 3.2);
-  const iceGlow = matEmissive(0x24a8ff, 2.4);
-  const canopyGlass = matGlass(0x091628, 0x0d558a, 0.55);
+  const brightSteel = matArmor(0x637c9c, 0x1c2738, 0.78, 0.24);
+  const midStealth = matArmor(0x364861, 0x111926, 0.84, 0.24);
+  const obsidianArmor = matArmor(0x1b2535, 0x090e17, 0.88, 0.26);
+  const darkAlloy = matMetal(0x121824, 0.92, 0.22);
+  const cyanPlasma = matEmissive(0x00f6ff, 3.4);
+  const brightWhiteCyan = matEmissive(0xc4ffff, 3.0);
+  const iceGlow = matEmissive(0x24b4ff, 2.6);
+  const canopyGlass = matGlass(0x08172b, 0x0e62a3, 0.65);
 
-  // Razor-sharp sculpted central stealth fuselage
+  // 1. UNIFIED RAZOR-SHARP STEALTH CENTRAL FUSELAGE
   const fuseCore = createExtrudedWing(
     [
-      [0, -3.35],
-      [0.72, -0.75],
-      [0.86, 1.65],
-      [-0.86, 1.65],
-      [-0.72, -0.75]
+      [0, -3.55],
+      [0.42, -2.15],
+      [0.86, -0.55],
+      [0.98, 1.45],
+      [0.72, 1.98],
+      [-0.72, 1.98],
+      [-0.98, 1.45],
+      [-0.86, -0.55],
+      [-0.42, -2.15]
     ],
-    0.42,
-    obsidianArmor,
-    0.06
+    0.44,
+    midStealth,
+    0.055
   );
-  fuseCore.position.set(0, 0.02, 0.05);
+  fuseCore.position.set(0, 0.02, 0);
   group.add(fuseCore);
 
-  // Raised contoured metallic nose ridge
-  const noseSpine = createExtrudedWing(
+  // Solid dark underbelly stealth keel locking fuselage, wings, pods, and cannon mounts together
+  const underKeel = createExtrudedWing(
     [
       [0, -3.2],
-      [0.36, -1.1],
-      [0.52, 1.45],
-      [-0.52, 1.45],
-      [-0.36, -1.1]
+      [0.65, -0.95],
+      [2.15, 0.2],
+      [2.15, 1.55],
+      [0.82, 1.85],
+      [-0.82, 1.85],
+      [-2.15, 1.55],
+      [-2.15, 0.2],
+      [-0.65, -0.95]
+    ],
+    0.22,
+    obsidianArmor,
+    0.03
+  );
+  underKeel.position.set(0, -0.16, 0);
+  group.add(underKeel);
+
+  // Sculpted bright metallic upper nose hood & spine fairing
+  const upperHood = createExtrudedWing(
+    [
+      [0, -3.35],
+      [0.34, -1.85],
+      [0.62, -0.45],
+      [0.68, 1.65],
+      [-0.68, 1.65],
+      [-0.62, -0.45],
+      [-0.34, -1.85]
     ],
     0.24,
-    slateArmor,
-    0.04
+    brightSteel,
+    0.045
   );
-  noseSpine.position.set(0, 0.22, 0.05);
-  group.add(noseSpine);
+  upperHood.position.set(0, 0.24, 0);
+  group.add(upperHood);
 
-  // Iconic elongated sculpted teardrop dark-tinted stealth canopy
-  const canopyGeo = new THREE.SphereGeometry(0.58, 20, 14);
-  canopyGeo.scale(0.86, 0.58, 2.38);
+  // Dark stealth louver grille on upper nose ahead of canopy
+  const noseVent = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.08, 0.55), darkAlloy);
+  noseVent.position.set(0, 0.37, -2.05);
+  group.add(noseVent);
+
+  // 2. ICONIC ELONGATED SCULPTED TEARDROP DARK-TINTED STEALTH CANOPY
+  const canopySill = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.2, 2.25), darkAlloy);
+  canopySill.position.set(0, 0.34, -0.35);
+  group.add(canopySill);
+
+  const canopyGeo = new THREE.SphereGeometry(0.6, 22, 14);
+  canopyGeo.scale(0.84, 0.58, 2.32);
   const canopy = new THREE.Mesh(canopyGeo, canopyGlass);
-  canopy.position.set(0, 0.34, -0.35);
+  canopy.position.set(0, 0.38, -0.32);
   group.add(canopy);
 
-  // Sleek metallic canopy arch frame behind cockpit
-  const arch = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.38, 0.95), slateArmor);
-  arch.position.set(0, 0.38, 1.05);
-  group.add(arch);
+  // Sleek metallic rear engine cowling & vented dorsal spine flowing behind canopy
+  const rearCowling = createExtrudedWing(
+    [
+      [-0.56, 0.55],
+      [0.56, 0.55],
+      [0.68, 1.85],
+      [-0.68, 1.85]
+    ],
+    0.34,
+    brightSteel,
+    0.04
+  );
+  rearCowling.position.set(0, 0.38, 0);
+  group.add(rearCowling);
 
-  // Glowing cyan chine trim along nose flanks (matches image 2!)
+  // Stepped dark radiator cooling vents on rear dorsal spine (exact detail from image 2!)
+  for (let v = 0; v < 4; v++) {
+    const slat = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.08, 0.14), darkAlloy);
+    slat.position.set(0, 0.56, 0.86 + v * 0.24);
+    group.add(slat);
+  }
+
+  // Central micro dorsal shark-fin crest
+  const centerCrest = createVerticalFin(
+    [
+      [0.85, 0.0],
+      [1.75, 0.0],
+      [1.82, 0.34],
+      [1.35, 0.36]
+    ],
+    0.07,
+    midStealth,
+    0.015
+  );
+  centerCrest.position.set(0, 0.52, 0);
+  group.add(centerCrest);
+
+  // Symmetrical left & right curved stealth wings, contoured pods & glowing cyan plasma cannons!
   [-1, 1].forEach((side) => {
-    const chineLine = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.05, 2.25), cyanPlasma);
-    chineLine.position.set(side * 0.56, 0.16, -1.35);
-    chineLine.rotation.y = side * 0.22;
-    group.add(chineLine);
+    // Glowing cyan chine LED trim tracing the sleek tapered nose flanks
+    const noseChine = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.055, 1.95), cyanPlasma);
+    noseChine.position.set(side * 0.54, 0.22, -1.65);
+    noseChine.rotation.y = side * -0.22;
+    group.add(noseChine);
 
-    const intakeLight = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.06, 0.08), cyanPlasma);
-    intakeLight.position.set(side * 0.72, 0.08, -0.45);
-    intakeLight.rotation.y = side * -0.4;
-    group.add(intakeLight);
+    // Side flank stealth air-intake pocket with bright white-cyan boomerang LED trim (iconic image 2 detail!)
+    const sidePocket = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.24, 1.15), darkAlloy);
+    sidePocket.position.set(side * 0.78, 0.14, -0.58);
+    sidePocket.rotation.y = side * -0.18;
+    group.add(sidePocket);
 
-    // 1. SCULPTED SWEPT STEALTH WINGS
+    const sideLed = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.055, 0.92), brightWhiteCyan);
+    sideLed.position.set(side * 0.88, 0.24, -0.55);
+    sideLed.rotation.y = side * -0.18;
+    group.add(sideLed);
+
+    // 3. WIDE SCULPTED SWEPT STEALTH WINGS (deeply bolted into central hull x=0.58)
     const wingMain = createExtrudedWing(
       [
-        [side * 0.56, -0.95],
-        [side * 2.45, 0.18],
-        [side * 3.05, 1.05],
-        [side * 2.1, 1.65],
-        [side * 0.56, 1.55]
+        [side * 0.58, -1.05],
+        [side * 1.95, -0.22],
+        [side * 3.55, 0.65],
+        [side * 3.68, 1.32],
+        [side * 2.48, 1.82],
+        [side * 0.58, 1.72]
       ],
-      0.2,
+      0.22,
       obsidianArmor,
       0.045
     );
     wingMain.position.set(0, -0.02, 0);
     group.add(wingMain);
 
-    // Specular slate top wing contour plate
-    const wingContour = createExtrudedWing(
+    // Brushed metallic upper wing armor plate catching crisp reflections
+    const wingUpper = createExtrudedWing(
       [
-        [side * 0.75, -0.3],
-        [side * 2.22, 0.45],
-        [side * 1.92, 1.15],
-        [side * 0.75, 1.05]
+        [side * 0.72, -0.55],
+        [side * 2.85, 0.45],
+        [side * 2.65, 1.28],
+        [side * 0.72, 1.32]
       ],
-      0.12,
-      slateArmor,
-      0.03
+      0.15,
+      brightSteel,
+      0.035
     );
-    wingContour.position.set(0, 0.12, 0);
-    group.add(wingContour);
+    wingUpper.position.set(0, 0.13, 0);
+    group.add(wingUpper);
 
-    // Bright cyan neon LED wing accent strip
-    const wingLed = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.05, 0.065), cyanPlasma);
-    wingLed.position.set(side * 1.48, 0.19, 0.42);
-    wingLed.rotation.y = side * -0.48;
+    // Recessed mid-wing dark stealth armor stripe
+    const wingStripe = createExtrudedWing(
+      [
+        [side * 0.95, -0.15],
+        [side * 2.25, 0.48],
+        [side * 2.05, 0.92],
+        [side * 0.95, 0.75]
+      ],
+      0.06,
+      midStealth,
+      0.015
+    );
+    wingStripe.position.set(0, 0.22, 0);
+    group.add(wingStripe);
+
+    // Crisp glowing cyan neon accent line tracing cleanly along the swept wing contour
+    const wingLed = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.045, 0.065), cyanPlasma);
+    wingLed.position.set(side * 1.62, 0.23, 0.48);
+    wingLed.rotation.y = side * -0.42;
     group.add(wingLed);
 
-    // 2. CONTOURED OUTBOARD ENGINE NACELLE PODS (exact heavy rounded-angular pods on image 2!)
-    const podBody = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.5, 1.88), slateArmor);
-    podBody.position.set(side * 2.48, 0.18, 0.92);
-    podBody.rotation.z = side * -0.14;
-    group.add(podBody);
+    // Tiny cyan wingtip holographic status dots (subtle signature detail from image 2!)
+    for (let d = 0; d < 3; d++) {
+      const dot = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.05, 0.08), iceGlow);
+      dot.position.set(side * (2.68 + d * 0.14), 0.17, 1.28);
+      group.add(dot);
+    }
 
-    const podCap = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.16, 1.6), obsidianArmor);
-    podCap.position.set(side * 2.48, 0.44, 0.98);
-    podCap.rotation.z = side * -0.14;
-    group.add(podCap);
+    // 4. SCULPTED AERODYNAMIC OUTBOARD ENGINE NACELLE PODS (contoured & beveled, zero boxy look!)
+    const podHull = createExtrudedWing(
+      [
+        [side * 2.55, -0.05],
+        [side * 3.35, 0.18],
+        [side * 3.52, 1.65],
+        [side * 2.92, 2.05],
+        [side * 2.48, 1.82]
+      ],
+      0.46,
+      midStealth,
+      0.05
+    );
+    podHull.position.set(0, 0.18, 0);
+    group.add(podHull);
 
-    const podIntake = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.28, 0.24), darkAlloy);
-    podIntake.position.set(side * 2.48, 0.18, -0.04);
+    // Sculpted bright metallic nacelle top cowling
+    const podCowling = createExtrudedWing(
+      [
+        [side * 2.66, 0.12],
+        [side * 3.24, 0.28],
+        [side * 3.36, 1.55],
+        [side * 2.64, 1.62]
+      ],
+      0.2,
+      brightSteel,
+      0.04
+    );
+    podCowling.position.set(0, 0.44, 0);
+    group.add(podCowling);
+
+    // Dark recessed front nacelle air-intake scoop + glowing cyan intake lip
+    const podIntake = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.28, 0.22), darkAlloy);
+    podIntake.position.set(side * 2.95, 0.2, 0.02);
     group.add(podIntake);
 
-    const podLed = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.06, 0.08), iceGlow);
-    podLed.position.set(side * 2.48, 0.28, -0.12);
-    group.add(podLed);
+    const podIntakeGlow = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.06, 0.08), iceGlow);
+    podIntakeGlow.position.set(side * 2.95, 0.34, -0.06);
+    group.add(podIntakeGlow);
 
-    // 3. ICONIC PROTRUDING GLOWING CYAN PLASMA LANCE CANNONS (the hero visual of image 2!)
-    const turretBase = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, 0.85, 12), darkAlloy);
-    turretBase.rotation.x = Math.PI / 2;
-    turretBase.position.set(side * 2.05, -0.06, -0.12);
-    group.add(turretBase);
+    // Outboard nacelle rear thruster ring
+    const podNozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 0.36, 10), darkAlloy);
+    podNozzle.rotation.x = Math.PI / 2;
+    podNozzle.position.set(side * 2.95, 0.18, 1.98);
+    group.add(podNozzle);
 
-    // Concentric glowing plasma collar rings around cannon root
-    [-0.45, -0.68].forEach((zOff) => {
-      const collar = new THREE.Mesh(new THREE.TorusGeometry(0.23, 0.045, 8, 16), cyanPlasma);
-      collar.position.set(side * 2.05, -0.06, zOff);
+    const podRing = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.035, 8, 14), cyanPlasma);
+    podRing.position.set(side * 2.95, 0.18, 2.15);
+    group.add(podRing);
+
+    // 5. HERO FEATURE: TWIN PROTRUDING WING-MOUNTED GLOWING CYAN PLASMA LANCE CANNONS!
+    // Heavy armored cylindrical cannon pod deeply mounted under/into the mid-wing leading edge
+    const turretMount = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.34, 1.05), obsidianArmor);
+    turretMount.position.set(side * 2.22, -0.02, 0.08);
+    group.add(turretMount);
+
+    const turretBarrelBase = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.33, 0.96, 14), darkAlloy);
+    turretBarrelBase.rotation.x = Math.PI / 2;
+    turretBarrelBase.position.set(side * 2.22, -0.04, -0.35);
+    group.add(turretBarrelBase);
+
+    // Glowing plasma accelerator collar rings + radiant starburst energy orb at muzzle root!
+    [-0.62, -0.86].forEach((zOff) => {
+      const collar = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.045, 8, 18), cyanPlasma);
+      collar.position.set(side * 2.22, -0.04, zOff);
       group.add(collar);
     });
 
-    // Inner bright core barrel + outer translucent glowing energy sheath!
+    const rootFlare = new THREE.Mesh(
+      new THREE.SphereGeometry(0.26, 12, 10),
+      new THREE.MeshBasicMaterial({
+        color: 0x88faff,
+        transparent: true,
+        opacity: 0.75,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      })
+    );
+    rootFlare.position.set(side * 2.22, -0.04, -0.84);
+    group.add(rootFlare);
+
+    // Blazing bright white-cyan inner plasma lance + translucent glowing energy sheath!
     const lanceCore = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.065, 0.12, 1.75, 12),
-      new THREE.MeshBasicMaterial({ color: 0xd9ffff })
+      new THREE.CylinderGeometry(0.068, 0.125, 1.95, 12),
+      new THREE.MeshBasicMaterial({ color: 0xe6ffff })
     );
     lanceCore.rotation.x = Math.PI / 2;
-    lanceCore.position.set(side * 2.05, -0.06, -1.35);
+    lanceCore.position.set(side * 2.22, -0.04, -1.78);
     group.add(lanceCore);
 
     const lanceAura = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.14, 0.22, 1.82, 12),
+      new THREE.CylinderGeometry(0.15, 0.24, 2.04, 12),
       new THREE.MeshBasicMaterial({
-        color: 0x00eaff,
+        color: 0x00eeff,
         transparent: true,
-        opacity: 0.48,
+        opacity: 0.52,
         blending: THREE.AdditiveBlending,
         depthWrite: false
       })
     );
     lanceAura.rotation.x = Math.PI / 2;
-    lanceAura.position.set(side * 2.05, -0.06, -1.35);
+    lanceAura.position.set(side * 2.22, -0.04, -1.78);
     group.add(lanceAura);
 
-    // Swept dorsal stealth tail fins
-    const tailFin = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.62, 1.02), darkAlloy);
-    tailFin.position.set(side * 0.72, 0.45, 1.25);
-    tailFin.rotation.z = side * -0.3;
+    // 6. SLEEK SWEPT DORSAL STEALTH TAIL FINS (built via createVerticalFin — zero boxy feel!)
+    const tailFin = createVerticalFin(
+      [
+        [0.45, 0.0],
+        [1.72, 0.0],
+        [1.92, 0.62],
+        [1.22, 0.66]
+      ],
+      0.09,
+      midStealth,
+      0.015
+    );
+    tailFin.position.set(side * 0.84, 0.34, 0.0);
+    tailFin.rotation.z = side * -0.34;
     group.add(tailFin);
 
-    // Twin main + outboard rear thruster nozzles
-    const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 0.52, 12), darkAlloy);
+    // Twin main central rear thruster bells + glowing cyan exhaust rings
+    const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, 0.56, 12), darkAlloy);
     nozzle.rotation.x = Math.PI / 2;
-    nozzle.position.set(side * 0.48, 0.06, 2.02);
+    nozzle.position.set(side * 0.46, 0.06, 2.06);
     group.add(nozzle);
 
-    const nozzleRing = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.04, 8, 16), cyanPlasma);
-    nozzleRing.position.set(side * 0.48, 0.06, 2.26);
+    const nozzleRing = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.042, 8, 16), cyanPlasma);
+    nozzleRing.position.set(side * 0.46, 0.06, 2.32);
     group.add(nozzleRing);
   });
 
-  // Volumetric dual main flames + outboard pod micro-flames!
+  // Volumetric dual main flames + outboard nacelle afterburner flames!
   const flames = [];
-  [-0.48, 0.48].forEach((x) => {
-    const plume = createThrusterPlume(0x00f6ff, 0.23, 1.85);
-    plume.position.set(x, 0.06, 2.26);
+  [-0.46, 0.46].forEach((x) => {
+    const plume = createThrusterPlume(0x00f6ff, 0.25, 1.95);
+    plume.position.set(x, 0.06, 2.32);
     group.add(plume);
     flames.push(plume);
   });
-  [-2.48, 2.48].forEach((x) => {
-    const miniPlume = createThrusterPlume(0x28b8ff, 0.14, 1.15);
-    miniPlume.position.set(x, 0.16, 1.9);
+  [-2.95, 2.95].forEach((x) => {
+    const miniPlume = createThrusterPlume(0x28c4ff, 0.16, 1.25);
+    miniPlume.position.set(x, 0.18, 2.15);
     group.add(miniPlume);
     flames.push(miniPlume);
   });
 
-  const engineLight = new THREE.PointLight(0x00f2ff, 3.2, 11);
-  engineLight.position.set(0, 0.35, 2.5);
+  const engineLight = new THREE.PointLight(0x00f2ff, 3.4, 12);
+  engineLight.position.set(0, 0.38, 2.6);
   group.add(engineLight);
 
   group.userData.flames = flames;

@@ -233,6 +233,10 @@ function startSector(sectorId) {
 }
 
 // Boot into live 3D Title Preview & log page visit!
+const urlShip = new URLSearchParams(window.location.search).get('ship');
+if (urlShip === 'viper' || urlShip === 'valkyrie') {
+  saveData.selectedShipId = urlShip;
+}
 ui.showScreen('title');
 ui.renderTitle(saveData);
 engine.enterPreview(saveData.selectedShipId, saveData.lastPlayedSector || 1);
