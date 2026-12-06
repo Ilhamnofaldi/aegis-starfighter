@@ -1030,20 +1030,6 @@ export function buildSovereignMesh() {
   const darkMetal = matMetal(0x11131b, 0.92, 0.24);
   const crimsonGlow = matEmissive(0xff1844, 3.4);
   const crimsonHot = matEmissive(0xff809d, 3.0);
-  const violetArcMat = new THREE.MeshBasicMaterial({
-    color: 0xd9b3ff,
-    transparent: true,
-    opacity: 0.92,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false
-  });
-  const violetAuraMat = new THREE.MeshBasicMaterial({
-    color: 0x9b4dff,
-    transparent: true,
-    opacity: 0.42,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false
-  });
   const canopyGlass = matGlass(0x160a1c, 0x8f1034, 0.7);
 
   // 1. UNIFIED LONG PREDATOR FUSELAGE + RAZOR NEEDLE NOSE
@@ -1155,7 +1141,7 @@ export function buildSovereignMesh() {
   eyeFlare.position.set(0, 0.48, -1.48);
   group.add(eyeFlare);
 
-  const tendrils = [];
+  const tipFlares = [];
 
   // Symmetrical left & right wings, demon-jaw nose vents, dorsal jets, towering V-fins & missiles!
   [-1, 1].forEach((side) => {
@@ -1228,6 +1214,7 @@ export function buildSovereignMesh() {
     const tipFlare = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), crimsonHot);
     tipFlare.position.set(side * 4.32, 0.04, 1.02);
     group.add(tipFlare);
+    tipFlares.push(tipFlare);
 
     // 6. TWIN UNDERWING SERRATED HEAVY MISSILES PER WING (4 missiles visibly slung under wings!)
     [2.15, 3.08].forEach((mx, idx) => {
@@ -1304,20 +1291,62 @@ export function buildSovereignMesh() {
     );
     rearStab.position.set(0, 0.02, 0);
     group.add(rearStab);
+  });
 
-    // 9. SWIRLING 3D VIOLET-WHITE BIO-LIGHTNING ENERGY TENDRILS (iconic storm aura from reference image!)
-    const curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(side * 1.15, 0.38, 0.15),
-      new THREE.Vector3(side * 2.35, 0.85, 0.45),
-      new THREE.Vector3(side * 3.15, 0.58, 1.15),
-      new THREE.Vector3(side * 2.45, 1.18, 1.85),
-      new THREE.Vector3(side * 1.35, 1.42, 2.25)
-    ]);
-    const tendrilCore = new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.045, 6, false), violetArcMat);
-    const tendrilAura = new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.11, 6, false), violetAuraMat);
-    group.add(tendrilCore);
-    group.add(tendrilAura);
-    tendrils.push(tendrilCore, tendrilAura);
+  // 9. REAL CRACKLING LIVE 3D BIO-LIGHTNING RIG (jagged electric arcs that zap, fork & flicker dynamically!)
+  const lightningAnchorPairs = [
+    // Wing root -> Wingtip arcs (Left & Right)
+    { a: new THREE.Vector3(-0.95, 0.25, 0.05), b: new THREE.Vector3(-4.28, 0.08, 1.02), jag: 0.42, color: 0xc688ff },
+    { a: new THREE.Vector3(0.95, 0.25, 0.05), b: new THREE.Vector3(4.28, 0.08, 1.02), jag: 0.42, color: 0xc688ff },
+    // Towering V-tail tip -> Mid-wing arcs (Left & Right)
+    { a: new THREE.Vector3(-1.62, 1.75, 2.15), b: new THREE.Vector3(-2.65, 0.22, 0.72), jag: 0.48, color: 0xd9a8ff },
+    { a: new THREE.Vector3(1.62, 1.75, 2.15), b: new THREE.Vector3(2.65, 0.22, 0.72), jag: 0.48, color: 0xd9a8ff },
+    // Cross-tail high-voltage jump between both towering V-tail tips!
+    { a: new THREE.Vector3(-1.58, 1.68, 2.1), b: new THREE.Vector3(1.58, 1.68, 2.1), jag: 0.55, color: 0xe6ccff },
+    // Central spine spike -> Dorsal engine nacelles & crimson wingtips
+    { a: new THREE.Vector3(0.0, 1.3, 1.95), b: new THREE.Vector3(-1.55, 1.55, 2.05), jag: 0.34, color: 0xff5a8a },
+    { a: new THREE.Vector3(0.0, 1.3, 1.95), b: new THREE.Vector3(1.55, 1.55, 2.05), jag: 0.34, color: 0xff5a8a }
+  ];
+
+  const segments = 9;
+  const lightningBolts = lightningAnchorPairs.map((pair) => {
+    const positions = new Float32Array((segments + 1) * 3);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+
+    const outerMat = new THREE.LineBasicMaterial({
+      color: pair.color,
+      transparent: true,
+      opacity: 0.9,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    const coreMat = new THREE.LineBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.95,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+
+    const outerLine = new THREE.Line(geo, outerMat);
+    const coreLine = new THREE.Line(geo, coreMat);
+    coreLine.position.y += 0.03;
+    group.add(outerLine);
+    group.add(coreLine);
+
+    return {
+      a: pair.a,
+      b: pair.b,
+      jag: pair.jag,
+      segments,
+      geo,
+      outerLine,
+      coreLine,
+      outerMat,
+      coreMat,
+      active: true
+    };
   });
 
   // Volumetric dual crimson-violet afterburner thruster flames!
@@ -1333,8 +1362,17 @@ export function buildSovereignMesh() {
   engineLight.position.set(0, 0.65, 2.5);
   group.add(engineLight);
 
+  const stormLight = new THREE.PointLight(0xb86bff, 2.4, 10);
+  stormLight.position.set(0, 1.4, 1.2);
+  group.add(stormLight);
+
   group.userData.flames = flames;
-  group.userData.tendrils = tendrils;
+  group.userData.tipFlares = tipFlares;
+  group.userData.lightningRig = {
+    bolts: lightningBolts,
+    stormLight,
+    timer: 0
+  };
   group.scale.setScalar(0.75);
   return group;
 }

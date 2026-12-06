@@ -355,17 +355,59 @@ export class GameEngine {
     });
   }
 
-  _animateThrusters(boostAmount = 1.0) {
+  _animateThrusters(boostAmount = 1.0, dt = 0.016) {
     if (this.playerMesh?.userData?.flames) {
       for (const flame of this.playerMesh.userData.flames) {
         const flicker = 0.82 + Math.random() * 0.38;
         flame.scale.set(1.0, 1.0, boostAmount * flicker);
       }
     }
-    if (this.playerMesh?.userData?.tendrils) {
-      const pulse = 0.88 + Math.sin(this.elapsed * 14) * 0.14;
-      for (const t of this.playerMesh.userData.tendrils) {
-        t.scale.set(1.0, pulse, 1.0);
+    if (this.playerMesh?.userData?.tipFlares) {
+      for (const f of this.playerMesh.userData.tipFlares) {
+        const s = 0.78 + Math.random() * 0.55;
+        f.scale.setScalar(s);
+      }
+    }
+    const rig = this.playerMesh?.userData?.lightningRig;
+    if (rig) {
+      rig.timer -= dt;
+      if (rig.timer <= 0) {
+        rig.timer = 0.045 + Math.random() * 0.035;
+        let activeCount = 0;
+        for (let i = 0; i < rig.bolts.length; i++) {
+          const bolt = rig.bolts[i];
+          // Randomly crackle 3-5 arcs at once so it behaves like authentic restless electric discharge!
+          const show = Math.random() < 0.62 || (i < 2 && Math.random() < 0.82);
+          bolt.outerLine.visible = show;
+          bolt.coreLine.visible = show;
+          if (!show) continue;
+          activeCount++;
+
+          const pos = bolt.geo.attributes.position;
+          const segs = bolt.segments;
+          for (let s = 0; s <= segs; s++) {
+            const t = s / segs;
+            let x = THREE.MathUtils.lerp(bolt.a.x, bolt.b.x, t);
+            let y = THREE.MathUtils.lerp(bolt.a.y, bolt.b.y, t);
+            let z = THREE.MathUtils.lerp(bolt.a.z, bolt.b.z, t);
+            if (s > 0 && s < segs) {
+              // Bell-curve envelope so lightning stays pinned at anchor tips and forks wildly in the middle
+              const env = Math.sin(t * Math.PI);
+              const j = bolt.jag * env;
+              x += (Math.random() - 0.5) * 2.0 * j;
+              y += (Math.random() - 0.35) * 1.8 * j;
+              z += (Math.random() - 0.5) * 1.6 * j;
+            }
+            pos.setXYZ(s, x, y, z);
+          }
+          pos.needsUpdate = true;
+          const flash = 0.6 + Math.random() * 0.4;
+          bolt.outerMat.opacity = flash;
+          bolt.coreMat.opacity = flash;
+        }
+        if (rig.stormLight) {
+          rig.stormLight.intensity = 1.2 + activeCount * 0.55 + Math.random() * 0.8;
+        }
       }
     }
   }
@@ -391,7 +433,7 @@ export class GameEngine {
     } else {
       // victory or gameover gentle drift
       this.vfx.update(dt, 0.5);
-      this._animateThrusters(0.7);
+      this._animateThrusters(0.7, dt);
       if (this.playerMesh && this.mode === 'victory') {
         this.playerMesh.position.z -= 12 * dt;
         this.playerMesh.rotation.z = Math.sin(this.elapsed * 2) * 0.2;
@@ -415,7 +457,7 @@ export class GameEngine {
     this.playerMesh.rotation.z = THREE.MathUtils.lerp(this.playerMesh.rotation.z, -dx * 1.8, dt * 4);
     this.playerMesh.rotation.x = Math.sin(this.elapsed * 0.9) * 0.08;
     this.playerMesh.rotation.y = Math.sin(this.elapsed * 0.4) * 0.14;
-    this._animateThrusters(1.25);
+    this._animateThrusters(1.25, dt);
 
     // Heroic angled 3/4 preview camera — centered nicely in the open space window on portrait phones!
     if (this.isPortrait) {
@@ -459,7 +501,7 @@ export class GameEngine {
     }
     this.playerMesh.position.set(0, Math.sin(this.elapsed * 1.8) * 0.16, 0);
     this.playerMesh.rotation.set(0.08, this.hangarOrbitAngle, Math.sin(this.elapsed * 0.9) * 0.06);
-    this._animateThrusters(0.95);
+    this._animateThrusters(0.95, dt);
 
     if (this.isPortrait) {
       // Frame the ship neatly in the upper showcase window on portrait phones!
@@ -506,7 +548,7 @@ export class GameEngine {
     this.playerMesh.rotation.y = 0;
 
     const boostFlame = this.playerVel.z < -4 ? 1.55 : this.playerVel.z > 4 ? 0.65 : 1.05;
-    this._animateThrusters(this.weapons.ultActive ? 1.9 : boostFlame);
+    this._animateThrusters(this.weapons.ultActive ? 1.9 : boostFlame, dt);
 
     // Shield visual decay & invulnerability blink
     if (this.invulnTimer > 0) {
