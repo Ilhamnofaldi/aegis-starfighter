@@ -1396,124 +1396,332 @@ export function buildWingDroneMesh(color = 0x00f0ff) {
   return group;
 }
 
+function createGlowingCircuitArmor(baseHex, seamHex, glowHex, metalness = 0.5, roughness = 0.32) {
+  const key = `circuit_${baseHex}_${seamHex}_${glowHex}_${metalness}`;
+  if (textureCache.has(key)) return textureCache.get(key);
+
+  const size = 256;
+  const diffCanvas = document.createElement('canvas');
+  diffCanvas.width = size;
+  diffCanvas.height = size;
+  const dctx = diffCanvas.getContext('2d');
+
+  const baseCol = new THREE.Color(baseHex);
+  const seamCol = new THREE.Color(seamHex);
+  dctx.fillStyle = `#${baseCol.getHexString()}`;
+  dctx.fillRect(0, 0, size, size);
+
+  for (let i = 0; i < 20; i++) {
+    const x = (i * 53) % size;
+    const y = (i * 89) % size;
+    dctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.09)' : 'rgba(0,0,0,0.16)';
+    dctx.fillRect(x, y, 44, 28);
+  }
+  dctx.strokeStyle = `#${seamCol.getHexString()}`;
+  dctx.lineWidth = 2;
+  for (let p = 32; p < size; p += 64) {
+    dctx.beginPath();
+    dctx.moveTo(0, p);
+    dctx.lineTo(size, p);
+    dctx.moveTo(p, 0);
+    dctx.lineTo(p, size);
+    dctx.stroke();
+  }
+
+  // Emissive glowing power conduit map
+  const emCanvas = document.createElement('canvas');
+  emCanvas.width = size;
+  emCanvas.height = size;
+  const ectx = emCanvas.getContext('2d');
+  ectx.fillStyle = '#000000';
+  ectx.fillRect(0, 0, size, size);
+
+  const glowCol = new THREE.Color(glowHex);
+  ectx.strokeStyle = `#${glowCol.getHexString()}`;
+  ectx.lineWidth = 3;
+  ectx.lineCap = 'round';
+  const lines = [
+    [[0, 64], [84, 64], [118, 98], [256, 98]],
+    [[0, 192], [110, 192], [148, 152], [256, 152]],
+    [[128, 0], [128, 64]],
+    [[192, 152], [192, 256]]
+  ];
+  lines.forEach((pts) => {
+    ectx.beginPath();
+    ectx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) ectx.lineTo(pts[i][0], pts[i][1]);
+    ectx.stroke();
+  });
+
+  const map = new THREE.CanvasTexture(diffCanvas);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(0.65, 0.65);
+  map.colorSpace = THREE.SRGBColorSpace;
+
+  const emissiveMap = new THREE.CanvasTexture(emCanvas);
+  emissiveMap.wrapS = emissiveMap.wrapT = THREE.RepeatWrapping;
+  emissiveMap.repeat.set(0.65, 0.65);
+  emissiveMap.colorSpace = THREE.SRGBColorSpace;
+
+  const mat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map,
+    bumpMap: map,
+    bumpScale: 0.03,
+    emissive: glowHex,
+    emissiveMap,
+    emissiveIntensity: 1.45,
+    metalness,
+    roughness
+  });
+  textureCache.set(key, mat);
+  return mat;
+}
+
 /**
  * Enemy ships face +Z (towards the player).
+ * Upgraded high-contrast alien/armada 3D warcraft models — sharp silhouettes, glowing conduits, and rear thrusters!
  */
 export function buildEnemyMesh(type) {
   const group = new THREE.Group();
 
   const configs = {
-    scout:    { primary: 0x62738a, accent: 0xff4757, scale: 0.74 },
-    weaver:   { primary: 0x714796, accent: 0xff3bbd, scale: 0.80 },
-    striker:  { primary: 0x8a5143, accent: 0xff8c2b, scale: 0.90 },
-    kamikaze: { primary: 0x3b1f29, accent: 0xff1e38, scale: 0.78 },
-    bomber:   { primary: 0x615540, accent: 0xffb830, scale: 1.18 },
-    gunship:  { primary: 0x3a546e, accent: 0xff5a36, scale: 1.15 },
-    shielder: { primary: 0x2a667d, accent: 0x00e5ff, scale: 1.08 },
-    sniper:   { primary: 0x243a4f, accent: 0x38ff8c, scale: 0.98 },
-    elite:    { primary: 0x291a3d, accent: 0xff2975, scale: 1.18 }
+    scout:    { primary: 0x6f85a6, trim: 0x9db4d4, accent: 0xff4757, scale: 0.78 },
+    weaver:   { primary: 0x824ca8, trim: 0xb784e0, accent: 0xff45d9, scale: 0.84 },
+    striker:  { primary: 0xa65942, trim: 0xd98664, accent: 0xff942b, scale: 0.94 },
+    kamikaze: { primary: 0x702437, trim: 0xab3c54, accent: 0xff1e3d, scale: 0.84 },
+    bomber:   { primary: 0x87744f, trim: 0xbda779, accent: 0xffc838, scale: 1.2 },
+    gunship:  { primary: 0x4b6d8f, trim: 0x7aa3cc, accent: 0xff5a36, scale: 1.16 },
+    shielder: { primary: 0x357b96, trim: 0x6bbcd9, accent: 0x00f0ff, scale: 1.1 },
+    sniper:   { primary: 0x365c6b, trim: 0x6296ab, accent: 0x3dff95, scale: 1.02 },
+    elite:    { primary: 0x5c2c6e, trim: 0x9958b3, accent: 0xff2975, scale: 1.22 }
   };
 
   const cfg = configs[type] || configs.scout;
-  const hullMat = matArmor(cfg.primary, 0x111620, 0.72, 0.34);
-  const darkMat = matMetal(0x1b202b, 0.82, 0.36);
-  const glowMat = matEmissive(cfg.accent, 2.5);
+  const hullMat = createGlowingCircuitArmor(cfg.primary, 0x161b26, cfg.accent, 0.48, 0.34).clone();
+  const trimMat = matArmor(cfg.trim, 0x202736, 0.52, 0.32);
+  const darkMat = matMetal(0x1f2634, 0.72, 0.32);
+  const glowMat = matEmissive(cfg.accent, 2.7);
 
   if (type === 'scout' || type === 'weaver') {
-    const core = new THREE.Mesh(new THREE.ConeGeometry(0.58, 2.2, 4), hullMat);
+    // Sleek forward-swept twin-fang interceptor!
+    const body = createExtrudedWing(
+      [
+        [0, 1.35],
+        [0.48, 0.15],
+        [0.52, -1.05],
+        [-0.52, -1.05],
+        [-0.48, 0.15]
+      ],
+      0.34,
+      hullMat,
+      0.03
+    );
+    group.add(body);
+
+    [-1, 1].forEach((side) => {
+      const wing = createExtrudedWing(
+        [
+          [side * 0.42, -0.65],
+          [side * 1.55, 0.35],
+          [side * 1.28, 1.15],
+          [side * 0.42, 0.25]
+        ],
+        0.16,
+        trimMat,
+        0.02
+      );
+      group.add(wing);
+
+      const muzzle = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 0.55), glowMat);
+      muzzle.position.set(side * 1.32, 0.04, 0.92);
+      group.add(muzzle);
+    });
+
+    const eye = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.22, 0.65), glowMat);
+    eye.position.set(0, 0.22, 0.35);
+    group.add(eye);
+  } else if (type === 'kamikaze') {
+    // Razor spinning plasma-ram starfighter!
+    const core = new THREE.Mesh(new THREE.ConeGeometry(0.62, 2.5, 4), hullMat);
     core.rotation.x = Math.PI / 2;
     core.rotation.z = Math.PI / 4;
     group.add(core);
 
-    const wings = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.14, 0.85), darkMat);
-    wings.position.z = -0.25;
-    group.add(wings);
+    [-1, 1].forEach((side) => {
+      const blade = createExtrudedWing(
+        [
+          [side * 0.35, -0.55],
+          [side * 1.45, -0.15],
+          [side * 1.1, 1.15],
+          [side * 0.35, 0.45]
+        ],
+        0.14,
+        trimMat,
+        0.02
+      );
+      group.add(blade);
+    });
 
-    const eye = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.22, 0.58), glowMat);
-    eye.position.set(0, 0.2, 0.32);
-    group.add(eye);
-  } else if (type === 'kamikaze') {
-    const dart = new THREE.Mesh(new THREE.ConeGeometry(0.6, 2.45, 3), hullMat);
-    dart.rotation.x = Math.PI / 2;
-    group.add(dart);
-    const core = new THREE.Mesh(new THREE.SphereGeometry(0.4, 10, 8), glowMat);
-    core.position.set(0, 0.1, -0.35);
-    group.add(core);
+    const plasmaRing = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.08, 6, 16), glowMat);
+    plasmaRing.position.set(0, 0.1, 0.15);
+    group.add(plasmaRing);
   } else if (type === 'bomber' || type === 'gunship') {
-    const hull = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.72, 2.35), hullMat);
+    // Heavy multi-deck armored gunship cruiser with twin cannon turrets!
+    const hull = createExtrudedWing(
+      [
+        [-0.85, -1.25],
+        [0.85, -1.25],
+        [0.95, 0.95],
+        [0.45, 1.45],
+        [-0.45, 1.45],
+        [-0.95, 0.95]
+      ],
+      0.56,
+      hullMat,
+      0.04
+    );
     group.add(hull);
-    const wings = new THREE.Mesh(new THREE.BoxGeometry(3.3, 0.22, 1.15), darkMat);
-    wings.position.z = -0.15;
-    group.add(wings);
-    [-1.2, 1.2].forEach((x) => {
-      const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 1.45, 8), darkMat);
+
+    const upperDeck = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.34, 1.55), trimMat);
+    upperDeck.position.set(0, 0.38, -0.1);
+    group.add(upperDeck);
+
+    [-1, 1].forEach((side) => {
+      const wing = createExtrudedWing(
+        [
+          [side * 0.78, -0.75],
+          [side * 2.05, -0.15],
+          [side * 1.85, 0.85],
+          [side * 0.78, 0.65]
+        ],
+        0.22,
+        trimMat,
+        0.03
+      );
+      group.add(wing);
+
+      const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 1.55, 10), darkMat);
       pod.rotation.x = Math.PI / 2;
-      pod.position.set(x, -0.12, 0.58);
+      pod.position.set(side * 1.42, -0.05, 0.65);
       group.add(pod);
-      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.17, 8, 8), glowMat);
-      tip.position.set(x, -0.12, 1.3);
+
+      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), glowMat);
+      tip.position.set(side * 1.42, -0.05, 1.45);
       group.add(tip);
     });
-    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.34, 0.88), glowMat);
-    bridge.position.set(0, 0.36, 0.15);
+
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.24, 0.45), glowMat);
+    bridge.position.set(0, 0.45, 0.68);
     group.add(bridge);
   } else if (type === 'shielder') {
+    // Crystalline hex orbital projector!
     const body = new THREE.Mesh(new THREE.OctahedronGeometry(0.95, 1), hullMat);
-    body.scale.set(1.2, 0.6, 1.35);
+    body.scale.set(1.25, 0.58, 1.35);
     group.add(body);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.28, 0.08, 8, 20), glowMat);
+
+    for (let k = 0; k < 4; k++) {
+      const ang = (k * Math.PI) / 2 + Math.PI / 4;
+      const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.38, 0.26), trimMat);
+      pylon.position.set(Math.cos(ang) * 1.15, 0.08, Math.sin(ang) * 1.15);
+      group.add(pylon);
+    }
+
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.32, 0.09, 8, 22), glowMat);
     ring.rotation.x = Math.PI / 2;
     group.add(ring);
+
     const shieldBubble = new THREE.Mesh(
-      new THREE.SphereGeometry(1.5, 16, 12),
+      new THREE.SphereGeometry(1.55, 16, 12),
       new THREE.MeshBasicMaterial({
         color: 0x00e5ff,
         transparent: true,
-        opacity: 0.2,
+        opacity: 0.22,
         wireframe: true
       })
     );
     group.add(shieldBubble);
     group.userData.shieldBubble = shieldBubble;
   } else if (type === 'sniper') {
-    const spine = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.46, 3.05), hullMat);
+    // Sleek twin-railgun assassin frigate
+    const spine = createExtrudedWing(
+      [
+        [-0.45, -1.55],
+        [0.45, -1.55],
+        [0.58, 0.55],
+        [0.24, 1.65],
+        [-0.24, 1.65],
+        [-0.58, 0.55]
+      ],
+      0.38,
+      hullMat,
+      0.03
+    );
     group.add(spine);
-    const railL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.2, 2.45), darkMat);
-    railL.position.set(-0.46, 0, 0.72);
-    group.add(railL);
-    const railR = railL.clone();
-    railR.position.x = 0.46;
-    group.add(railR);
-    const railCore = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.18, 2.35), glowMat);
-    railCore.position.set(0, 0.05, 0.78);
-    group.add(railCore);
-    const wings = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.14, 0.78), darkMat);
-    wings.position.z = -0.8;
-    group.add(wings);
-  } else {
-    // striker / elite
-    const hull = new THREE.Mesh(new THREE.ConeGeometry(0.88, 2.75, 5), hullMat);
-    hull.rotation.x = Math.PI / 2;
-    hull.scale.set(1.15, 0.55, 1.0);
-    group.add(hull);
+
     [-1, 1].forEach((side) => {
       const wing = createExtrudedWing(
         [
-          [side * 0.45, -0.7],
-          [side * 1.95, -0.15],
-          [side * 1.7, 0.98],
-          [side * 0.45, 0.5]
+          [side * 0.45, -1.1],
+          [side * 1.55, -0.6],
+          [side * 1.32, 0.25],
+          [side * 0.45, 0.0]
         ],
         0.16,
-        darkMat
+        trimMat,
+        0.02
       );
       group.add(wing);
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.13, 1.4), glowMat);
-      blade.position.set(side * 1.32, 0.05, 0.45);
+
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.2, 2.55), darkMat);
+      rail.position.set(side * 0.48, 0.04, 0.85);
+      group.add(rail);
+    });
+
+    const railCore = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.16, 2.5), glowMat);
+    railCore.position.set(0, 0.06, 0.92);
+    group.add(railCore);
+  } else {
+    // striker / elite — Predatory horned assault warship
+    const body = createExtrudedWing(
+      [
+        [0, 1.65],
+        [0.72, 0.35],
+        [0.85, -1.25],
+        [-0.85, -1.25],
+        [-0.72, 0.35]
+      ],
+      0.44,
+      hullMat,
+      0.04
+    );
+    group.add(body);
+
+    const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.28, 1.6), trimMat);
+    ridge.position.set(0, 0.3, -0.15);
+    group.add(ridge);
+
+    [-1, 1].forEach((side) => {
+      const wing = createExtrudedWing(
+        [
+          [side * 0.65, -0.85],
+          [side * 2.15, -0.15],
+          [side * 1.85, 1.15],
+          [side * 0.65, 0.55]
+        ],
+        0.18,
+        trimMat,
+        0.03
+      );
+      group.add(wing);
+
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 1.55), glowMat);
+      blade.position.set(side * 1.48, 0.08, 0.45);
       group.add(blade);
     });
-    const core = new THREE.Mesh(new THREE.SphereGeometry(0.36, 10, 8), glowMat);
-    core.position.set(0, 0.24, 0.15);
+
+    const core = new THREE.Mesh(new THREE.SphereGeometry(0.38, 12, 10), glowMat);
+    core.position.set(0, 0.28, 0.22);
     group.add(core);
   }
 
@@ -1521,31 +1729,98 @@ export function buildEnemyMesh(type) {
   return group;
 }
 
+function buildBossWingTurretPod(trimMat, darkMat, glowMat) {
+  const pod = new THREE.Group();
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.68, 0.46, 10), trimMat);
+  pod.add(base);
+
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.075, 6, 16), glowMat);
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = 0.08;
+  pod.add(ring);
+
+  const head = new THREE.Group();
+  head.position.y = 0.24;
+  [-0.2, 0.2].forEach((bx) => {
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 1.35, 8), darkMat);
+    barrel.rotation.x = Math.PI / 2;
+    barrel.position.set(bx, 0, 0.55);
+    head.add(barrel);
+
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), glowMat);
+    tip.position.set(bx, 0, 1.24);
+    head.add(tip);
+  });
+  const orb = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), glowMat);
+  head.add(orb);
+
+  pod.add(head);
+  pod.userData.turretHead = head;
+  return pod;
+}
+
 /**
- * MASSIVE UPGRADE: 5 distinct architectural Sector Boss classes with plated metallic armor,
- * glowing energy conduits, rotating reactor rings, side turrets, and ZERO shared-emissive white bug!
+ * MASSIVE BOSS VISUAL UPGRADE:
+ * - High-contrast glowing circuit-vein armor + bright brushed titanium trim (NEVER pitch-black!)
+ * - 5 distinct flagship architectures + volumetric thruster plumes + rotating reactor rings
+ * - 2 Targetable Wing Turret Pods on high-sector & Endless Bosses!
  */
 export function buildBossMesh(bossDef) {
   const group = new THREE.Group();
   const arch = bossDef.archetype || 'sentinel';
-  const pCol = bossDef.primaryColor || 0x455269;
   const gCol = bossDef.glowColor || 0xff2955;
 
-  const primary = matArmor(pCol, 0x10141e, 0.72, 0.32, gCol);
-  const secondary = matArmor(new THREE.Color(pCol).multiplyScalar(0.62).getHex(), 0x0a0d14, 0.82, 0.36);
-  const dark = matMetal(0x161b26, 0.88, 0.3);
-  const glow = matEmissive(gCol, 2.8);
-  const coreWhite = matEmissive(0xffffff, 2.2);
+  // Lift dark primary colors cleanly so every boss flagship gleams menacingly against deep space!
+  const baseColor = new THREE.Color(bossDef.primaryColor || 0x455269);
+  const hsl = {};
+  baseColor.getHSL(hsl);
+  baseColor.setHSL(hsl.h, Math.min(0.85, hsl.s + 0.12), Math.max(0.32, hsl.l + 0.12));
+
+  const trimColor = baseColor.clone().offsetHSL(0, -0.08, 0.2);
+
+  const primary = createGlowingCircuitArmor(baseColor.getHex(), 0x10141f, gCol, 0.45, 0.32).clone();
+  const secondary = matArmor(trimColor.getHex(), 0x161c28, 0.52, 0.28);
+  const dark = matMetal(0x1f2636, 0.78, 0.28);
+  const glow = matEmissive(gCol, 3.0);
+  const coreWhite = matEmissive(0xffffff, 2.4);
 
   const rotatingParts = [];
+  let turretPosX = 3.1;
+  let turretPosZ = 0.85;
+  let turretPosY = 0.45;
 
   if (arch === 'wraith' || arch === 'archon') {
     // SLEEK CRESCENT PHANTOM CARRIER — sweeping curved scythe wings & orbital plasma ring
-    const center = new THREE.Mesh(new THREE.OctahedronGeometry(1.75, 1), primary);
-    center.scale.set(1.2, 0.55, 1.85);
+    const center = createExtrudedWing(
+      [
+        [0, 3.1],
+        [1.45, 0.6],
+        [1.35, -2.2],
+        [-1.35, -2.2],
+        [-1.45, 0.6]
+      ],
+      0.85,
+      primary,
+      0.06
+    );
     group.add(center);
 
-    const halo = new THREE.Mesh(new THREE.TorusGeometry(2.6, 0.16, 10, 32), glow);
+    const upperDeck = createExtrudedWing(
+      [
+        [0, 2.25],
+        [0.95, 0.3],
+        [0.85, -1.6],
+        [-0.85, -1.6],
+        [-0.95, 0.3]
+      ],
+      0.42,
+      secondary,
+      0.04
+    );
+    upperDeck.position.y = 0.55;
+    group.add(upperDeck);
+
+    const halo = new THREE.Mesh(new THREE.TorusGeometry(2.75, 0.16, 10, 32), glow);
     halo.rotation.x = Math.PI / 2;
     group.add(halo);
     rotatingParts.push({ mesh: halo, axis: 'z', speed: 1.8 });
@@ -1554,71 +1829,99 @@ export function buildBossMesh(bossDef) {
       const crescent = createExtrudedWing(
         [
           [side * 1.1, -1.6],
-          [side * 4.9, -0.35],
-          [side * 5.2, 2.55],
-          [side * 3.8, 3.25],
+          [side * 5.0, -0.35],
+          [side * 5.35, 2.65],
+          [side * 3.85, 3.35],
           [side * 3.1, 1.35],
           [side * 1.1, 0.8]
         ],
-        0.36,
+        0.38,
         primary,
         0.05
       );
       group.add(crescent);
 
-      const bladeGlow = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.22, 3.1), glow);
-      bladeGlow.position.set(side * 4.45, 0.15, 1.45);
+      const wingTrim = createExtrudedWing(
+        [
+          [side * 1.4, -0.9],
+          [side * 4.3, 0.1],
+          [side * 4.4, 1.85],
+          [side * 3.3, 0.95],
+          [side * 1.4, 0.45]
+        ],
+        0.2,
+        secondary,
+        0.03
+      );
+      wingTrim.position.y = 0.28;
+      group.add(wingTrim);
+
+      const bladeGlow = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.22, 3.15), glow);
+      bladeGlow.position.set(side * 4.55, 0.18, 1.48);
       bladeGlow.rotation.y = side * -0.18;
       group.add(bladeGlow);
-
-      const cannonPod = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.42, 1.8, 10), dark);
-      cannonPod.rotation.x = Math.PI / 2;
-      cannonPod.position.set(side * 2.5, 0.25, 1.65);
-      group.add(cannonPod);
-
-      const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 8), glow);
-      muzzle.position.set(side * 2.5, 0.25, 2.58);
-      group.add(muzzle);
     });
+    turretPosX = 3.25;
+    turretPosZ = 1.1;
   } else if (arch === 'leviathan' || arch === 'hydra') {
-    // COLOSSAL MULTI-TIERED ARMADA FLAGSHIP (Final Sectors 9-10!)
-    const mainDeck = new THREE.Mesh(new THREE.BoxGeometry(3.8, 1.35, 5.2), primary);
+    // COLOSSAL MULTI-TIERED ARMADA FLAGSHIP (Sectors 9-10 & High Endless!)
+    const mainDeck = createExtrudedWing(
+      [
+        [-1.9, -2.5],
+        [1.9, -2.5],
+        [2.1, 2.2],
+        [0, 3.6],
+        [-2.1, 2.2]
+      ],
+      1.15,
+      primary,
+      0.07
+    );
     group.add(mainDeck);
 
-    const upperCitadel = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.95, 3.2), secondary);
-    upperCitadel.position.set(0, 0.95, -0.5);
+    const upperCitadel = createExtrudedWing(
+      [
+        [-1.15, -1.8],
+        [1.15, -1.8],
+        [1.25, 1.2],
+        [0, 2.1],
+        [-1.25, 1.2]
+      ],
+      0.65,
+      secondary,
+      0.05
+    );
+    upperCitadel.position.y = 0.85;
     group.add(upperCitadel);
 
-    // Armored forward mandible jaws framing a giant singularity cannon
     [-1, 1].forEach((side) => {
       const jaw = createExtrudedWing(
         [
           [side * 0.95, 1.0],
-          [side * 2.1, 1.4],
-          [side * 1.55, 4.35],
-          [side * 0.72, 3.9]
+          [side * 2.15, 1.4],
+          [side * 1.55, 4.45],
+          [side * 0.72, 3.95]
         ],
         0.55,
-        primary,
+        secondary,
         0.05
       );
       group.add(jaw);
 
-      const jawGlow = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.3, 2.4), glow);
-      jawGlow.position.set(side * 0.88, 0.05, 2.75);
+      const jawGlow = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.3, 2.45), glow);
+      jawGlow.position.set(side * 0.92, 0.08, 2.8);
       group.add(jawGlow);
 
-      // Huge stepped dreadnought wings with triple weapon batteries
       const megaWing = createExtrudedWing(
         [
           [side * 1.6, -2.2],
-          [side * 5.8, -0.9],
-          [side * 5.4, 1.6],
-          [side * 3.4, 2.4],
+          [side * 5.9, -0.9],
+          [side * 5.5, 1.65],
+          [side * 3.45, 2.45],
           [side * 1.6, 1.9]
         ],
         0.46,
-        secondary,
+        primary,
         0.05
       );
       group.add(megaWing);
@@ -1626,19 +1929,18 @@ export function buildBossMesh(bossDef) {
       const armorRib = createExtrudedWing(
         [
           [side * 1.9, -1.3],
-          [side * 4.8, -0.2],
-          [side * 4.4, 0.95],
+          [side * 4.9, -0.2],
+          [side * 4.5, 0.98],
           [side * 1.9, 0.85]
         ],
         0.24,
-        primary,
+        secondary,
         0.03
       );
-      armorRib.position.y = 0.32;
+      armorRib.position.y = 0.34;
       group.add(armorRib);
 
-      // Outer siege cannon rails
-      [3.2, 4.85].forEach((wx) => {
+      [3.3, 4.95].forEach((wx) => {
         const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.34, 2.6, 10), dark);
         rail.rotation.x = Math.PI / 2;
         rail.position.set(side * wx, 0.1, 1.6);
@@ -1651,31 +1953,41 @@ export function buildBossMesh(bossDef) {
       });
     });
 
-    // Triple glowing orbital rings around the central singularity cannon
-    const ringOuter = new THREE.Mesh(new THREE.TorusGeometry(1.45, 0.12, 8, 28), glow);
-    ringOuter.position.set(0, 0.2, 2.75);
+    const ringOuter = new THREE.Mesh(new THREE.TorusGeometry(1.48, 0.12, 8, 28), glow);
+    ringOuter.position.set(0, 0.22, 2.8);
     group.add(ringOuter);
     rotatingParts.push({ mesh: ringOuter, axis: 'z', speed: 2.4 });
+
+    turretPosX = 3.7;
+    turretPosZ = 0.75;
+    turretPosY = 0.55;
   } else if (arch === 'carrier' || arch === 'reaper') {
     // SCYTHE-WINGED EXECUTIONER / HEAVY CRYO CARRIER
-    const spine = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.15, 4.8), primary);
+    const spine = createExtrudedWing(
+      [
+        [-1.3, -2.4],
+        [1.3, -2.4],
+        [1.4, 2.2],
+        [0, 3.9],
+        [-1.4, 2.2]
+      ],
+      1.05,
+      primary,
+      0.06
+    );
     group.add(spine);
 
-    const beak = new THREE.Mesh(new THREE.ConeGeometry(1.5, 2.6, 4), secondary);
-    beak.rotation.x = Math.PI / 2;
-    beak.rotation.z = Math.PI / 4;
-    beak.scale.set(1.1, 0.55, 1.0);
-    beak.position.z = 3.2;
-    group.add(beak);
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.55, 3.2), secondary);
+    deck.position.set(0, 0.65, -0.2);
+    group.add(deck);
 
     [-1, 1].forEach((side) => {
-      // Forward-swept predatory reaper wings!
       const wing = createExtrudedWing(
         [
           [side * 1.15, -1.8],
-          [side * 4.5, -1.2],
-          [side * 4.85, 2.8],
-          [side * 3.55, 1.9],
+          [side * 4.6, -1.2],
+          [side * 4.95, 2.85],
+          [side * 3.6, 1.95],
           [side * 1.15, 1.2]
         ],
         0.38,
@@ -1684,45 +1996,61 @@ export function buildBossMesh(bossDef) {
       );
       group.add(wing);
 
+      const wingPlate = createExtrudedWing(
+        [
+          [side * 1.4, -1.2],
+          [side * 4.0, -0.6],
+          [side * 4.2, 1.85],
+          [side * 1.4, 0.85]
+        ],
+        0.2,
+        secondary,
+        0.03
+      );
+      wingPlate.position.y = 0.28;
+      group.add(wingPlate);
+
       const energyStrip = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.22, 3.6), glow);
-      energyStrip.position.set(side * 4.25, 0.18, 0.9);
+      energyStrip.position.set(side * 4.35, 0.2, 0.9);
       group.add(energyStrip);
 
-      const hangerBay = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.68, 2.2), dark);
-      hangerBay.position.set(side * 2.25, 0.32, 0.2);
-      group.add(hangerBay);
-
-      const bayGlow = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.35, 0.25), glow);
-      bayGlow.position.set(side * 2.25, 0.32, 1.35);
+      const bayGlow = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.38, 0.3), glow);
+      bayGlow.position.set(side * 2.25, 0.32, 1.45);
       group.add(bayGlow);
     });
+    turretPosX = 3.1;
+    turretPosZ = 0.7;
   } else {
     // SENTINEL / CRUSHER / HELIOS / BEHEMOTH — Heavy Armored Siege Dreadnought
-    const mainHull = new THREE.Mesh(new THREE.BoxGeometry(3.0, 1.2, 4.1), primary);
+    const mainHull = createExtrudedWing(
+      [
+        [-1.5, -2.0],
+        [1.5, -2.0],
+        [1.6, 2.0],
+        [0, 3.65],
+        [-1.6, 2.0]
+      ],
+      1.05,
+      primary,
+      0.06
+    );
     group.add(mainHull);
 
-    const prow = new THREE.Mesh(new THREE.ConeGeometry(1.65, 2.35, 4), secondary);
-    prow.rotation.x = Math.PI / 2;
-    prow.rotation.z = Math.PI / 4;
-    prow.scale.set(1.2, 0.55, 1.0);
-    prow.position.z = 2.85;
-    group.add(prow);
-
-    const bridge = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.85, 1.85), dark);
-    bridge.position.set(0, 0.88, -0.35);
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.72, 1.95), secondary);
+    bridge.position.set(0, 0.82, -0.35);
     group.add(bridge);
 
-    const visor = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.24, 0.28), glow);
-    visor.position.set(0, 0.96, 0.58);
+    const visor = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.26, 0.3), glow);
+    visor.position.set(0, 0.92, 0.65);
     group.add(visor);
 
     [-1, 1].forEach((side) => {
       const wing = createExtrudedWing(
         [
           [side * 1.3, -1.6],
-          [side * 4.7, -0.65],
-          [side * 4.35, 1.45],
-          [side * 2.65, 2.1],
+          [side * 4.75, -0.65],
+          [side * 4.4, 1.5],
+          [side * 2.7, 2.15],
           [side * 1.3, 1.55]
         ],
         0.42,
@@ -1731,58 +2059,83 @@ export function buildBossMesh(bossDef) {
       );
       group.add(wing);
 
-      const outerArmor = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.54, 3.45), secondary);
-      outerArmor.position.set(side * 3.85, 0.08, 0.78);
+      const wingCap = createExtrudedWing(
+        [
+          [side * 1.5, -1.0],
+          [side * 4.1, -0.3],
+          [side * 3.85, 1.2],
+          [side * 1.5, 1.1]
+        ],
+        0.2,
+        secondary,
+        0.03
+      );
+      wingCap.position.y = 0.28;
+      group.add(wingCap);
+
+      const outerArmor = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.56, 3.45), dark);
+      outerArmor.position.set(side * 3.9, 0.08, 0.78);
       group.add(outerArmor);
 
       const cannonTip = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.36, 0.95, 10), glow);
       cannonTip.rotation.x = Math.PI / 2;
-      cannonTip.position.set(side * 3.85, 0.08, 2.68);
+      cannonTip.position.set(side * 3.9, 0.08, 2.68);
       group.add(cannonTip);
 
-      const turret = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.52, 1.55), dark);
-      turret.position.set(side * 2.15, 0.45, 1.1);
-      group.add(turret);
-
-      const turretGlow = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 8), glow);
-      turretGlow.position.set(side * 2.15, 0.48, 1.92);
-      group.add(turretGlow);
-
-      const strip = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.16, 0.22), glow);
-      strip.position.set(side * 2.45, 0.38, -0.35);
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.18, 0.24), glow);
+      strip.position.set(side * 2.5, 0.42, -0.35);
       group.add(strip);
     });
+    turretPosX = 2.6;
+    turretPosZ = 0.95;
   }
 
-  // Central rotating glowing reactor core (shared hero focal point across all bosses)
-  const reactor = new THREE.Mesh(new THREE.OctahedronGeometry(0.82, 1), glow);
-  reactor.position.set(0, 0.78, 1.25);
+  // Central rotating glowing reactor core
+  const reactor = new THREE.Mesh(new THREE.OctahedronGeometry(0.86, 1), glow);
+  reactor.position.set(0, 0.85, 1.3);
   group.add(reactor);
 
-  const reactorInner = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), coreWhite);
-  reactorInner.position.set(0, 0.78, 1.25);
+  const reactorInner = new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 0), coreWhite);
+  reactorInner.position.set(0, 0.85, 1.3);
   group.add(reactorInner);
 
-  const reactorRing = new THREE.Mesh(new THREE.TorusGeometry(1.18, 0.11, 8, 24), glow);
+  const reactorRing = new THREE.Mesh(new THREE.TorusGeometry(1.25, 0.12, 8, 24), glow);
   reactorRing.rotation.x = Math.PI / 2;
-  reactorRing.position.set(0, 0.75, 1.25);
+  reactorRing.position.set(0, 0.82, 1.3);
   group.add(reactorRing);
 
-  // Rear boss thrusters
-  [-1.1, 0, 1.1].forEach((tx) => {
-    const tGlow = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.45, 10), glow);
+  // Rear boss thruster bells & flames
+  [-1.15, 0, 1.15].forEach((tx) => {
+    const tGlow = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.48, 10), glow);
     tGlow.rotation.x = Math.PI / 2;
-    tGlow.position.set(tx, 0.05, -2.35);
+    tGlow.position.set(tx, 0.08, -2.35);
     group.add(tGlow);
   });
 
-  const bossLight = new THREE.PointLight(gCol, 4.5, 24);
-  bossLight.position.set(0, 1.8, 2.2);
+  // 2 Targetable Wing Turret Pods (for Sector 5-10 & Endless Bosses!)
+  const turretMounts = [];
+  if (bossDef.hasWingTurrets) {
+    const turretGlow = matEmissive(0xff422e, 3.0);
+    [-1, 1].forEach((side) => {
+      const pod = buildBossWingTurretPod(secondary, dark, turretGlow);
+      pod.position.set(side * turretPosX, turretPosY, turretPosZ);
+      group.add(pod);
+      turretMounts.push({
+        side,
+        mesh: pod,
+        localPos: new THREE.Vector3(side * turretPosX, turretPosY, turretPosZ)
+      });
+    });
+  }
+
+  const bossLight = new THREE.PointLight(gCol, 5.2, 26);
+  bossLight.position.set(0, 2.2, 2.2);
   group.add(bossLight);
 
   group.userData.reactor = reactor;
   group.userData.reactorRing = reactorRing;
   group.userData.rotatingParts = rotatingParts;
+  group.userData.turretMounts = turretMounts;
   group.userData.bossLight = bossLight;
   group.scale.setScalar((bossDef.scale || 2.6) * 0.56);
   return group;

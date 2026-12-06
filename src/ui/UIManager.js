@@ -413,13 +413,54 @@ export class UIManager {
           ? 'CHARGING... TAP WHEN 100%'
           : 'CHARGING... [E / SHIFT]';
 
-    // Boss bar
+    // Boss bar (supports multi-layered HP stacks!)
     const bossBox = document.getElementById('hud-boss-box');
     if (data.boss) {
       bossBox.classList.remove('hidden');
-      document.getElementById('hud-boss-name').textContent = `${data.boss.name} — ${data.boss.title}`;
-      document.getElementById('hud-boss-hp').textContent = `${data.boss.hp} / ${data.boss.maxHp}`;
-      document.getElementById('hud-boss-fill').style.width = `${Math.max(0, (data.boss.hp / data.boss.maxHp) * 100)}%`;
+      const turretNote = data.boss.aliveTurrets > 0 ? ` [${data.boss.aliveTurrets} TURRET${data.boss.aliveTurrets > 1 ? 'S' : ''}]` : '';
+      document.getElementById('hud-boss-name').textContent = `${data.boss.name} — ${data.boss.title}${turretNote}`;
+      document.getElementById('hud-boss-hp').textContent = `${data.boss.hp.toLocaleString('en-US')} / ${data.boss.maxHp.toLocaleString('en-US')}`;
+
+      const totalLayers = Math.max(1, data.boss.layers || 1);
+      const layerSize = data.boss.maxHp / totalLayers;
+      const remainingLayers =
+        data.boss.hp <= 0 ? 0 : Math.min(totalLayers, Math.max(1, Math.ceil(data.boss.hp / layerSize)));
+      const layerFloor = Math.max(0, remainingLayers - 1) * layerSize;
+      const layerPct =
+        data.boss.hp <= 0 ? 0 : Math.min(100, Math.max(0, ((data.boss.hp - layerFloor) / layerSize) * 100));
+
+      const layerColors = [
+        'linear-gradient(90deg, #ff1e4d, #ff6c38)',
+        'linear-gradient(90deg, #ff7b1c, #ffcf33)',
+        'linear-gradient(90deg, #ffd028, #7bff57)',
+        'linear-gradient(90deg, #00e5ff, #3e8eff)',
+        'linear-gradient(90deg, #b84cff, #ff47c2)',
+        'linear-gradient(90deg, #ffffff, #7ef6ff)'
+      ];
+      const trackUnderColors = [
+        'rgba(255, 255, 255, 0.12)',
+        'rgba(255, 42, 77, 0.34)',
+        'rgba(255, 138, 36, 0.34)',
+        'rgba(255, 208, 40, 0.32)',
+        'rgba(0, 229, 255, 0.28)',
+        'rgba(184, 76, 255, 0.32)'
+      ];
+
+      const colorIdx = Math.max(0, Math.min(layerColors.length - 1, remainingLayers - 1));
+      const fillEl = document.getElementById('hud-boss-fill');
+      const trackEl = document.getElementById('hud-boss-track');
+      const layersEl = document.getElementById('hud-boss-layers');
+      fillEl.style.width = `${layerPct}%`;
+      fillEl.style.background = layerColors[colorIdx];
+      if (trackEl) trackEl.style.background = trackUnderColors[colorIdx];
+      if (layersEl) {
+        if (totalLayers > 1 && remainingLayers > 0) {
+          layersEl.textContent = `×${remainingLayers}`;
+          layersEl.classList.remove('hidden');
+        } else {
+          layersEl.classList.add('hidden');
+        }
+      }
     } else {
       bossBox.classList.add('hidden');
     }

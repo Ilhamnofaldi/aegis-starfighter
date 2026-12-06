@@ -926,6 +926,39 @@ export class GameEngine {
     }
   }
 
+  _applyDamageToTurret(turret, damage, hitKind = 'bolt', impactWorldPos = null) {
+    if (!turret || turret.dead) return;
+
+    const baseCrit = this.shipDef.id === 'viper' ? 0.22 : this.shipDef.id === 'sovereign' ? 0.2 : 0.16;
+    const kindBonus = hitKind === 'rail' ? 0.28 : hitKind === 'tesla' || hitKind === 'cluster_bomb' ? 0.22 : 0;
+    const isCrit = hitKind !== 'ult' && hitKind !== 'collision' && Math.random() < baseCrit + kindBonus;
+    const finalDamage = isCrit ? Math.round(damage * 1.75) : Math.round(damage);
+
+    if (finalDamage > 0 && (isCrit || this.dmgTextTimer <= 0 || hitKind === 'rail' || hitKind === 'missile')) {
+      if (!isCrit) this.dmgTextTimer = 0.1;
+      if (isCrit) this.sound.playCrit();
+      const pos3D = impactWorldPos || turret.worldPos;
+      this.callbacks.onDamageNumber?.(finalDamage, isCrit, this._projectWorldToScreenPercent(pos3D));
+    }
+
+    const killed = this.enemies.damageTurret(turret, finalDamage);
+    if (!this.weapons.ultActive) {
+      this.ultCharge = Math.min(100, this.ultCharge + (killed ? 6.5 : 0.6) * this.ultChargeMult);
+    }
+
+    if (killed) {
+      this.score += 500;
+      this.creditsEarned += 25;
+      const dropType = Math.random() < 0.55 ? 'weapon' : 'ult';
+      this._spawnPickup(turret.worldPos, dropType);
+      this.callbacks.onFloatText?.(
+        'WING TURRET DESTROYED!',
+        'orange',
+        this._projectWorldToScreenPercent(turret.worldPos, 1.2, -0.5)
+      );
+    }
+  }
+
   _projectWorldToScreenPercent(worldVec, yOffset = 0.9, zOffset = -0.8) {
     const worldPt = worldVec.clone().add(new THREE.Vector3(0, yOffset, zOffset));
     worldPt.project(this.camera);
@@ -953,10 +986,44 @@ export class GameEngine {
   }
 
   _handleCollisions() {
-    // 1. Player Bullets vs Enemies
+    const activeBoss = this.enemies.boss;
+    const bossTurrets = activeBoss && activeBoss.turrets ? activeBoss.turrets : null;
+
+    // 1. Player Bullets vs Boss Wing Turrets & Enemies
     for (let i = this.weapons.bullets.length - 1; i >= 0; i--) {
       const b = this.weapons.bullets[i];
       let removeBullet = false;
+
+      if (bossTurrets && bossTurrets.length > 0) {
+        for (let tIdx = 0; tIdx < bossTurrets.length; tIdx++) {
+          const t = bossTurrets[tIdx];
+          if (t.dead || b.hitIds.has(t.id)) continue;
+
+          const tdx = b.mesh.position.x - t.worldPos.x;
+          const tdz = b.mesh.position.z - t.worldPos.z;
+          const thitDist = b.radius + t.radius;
+          if (tdx * tdx + tdz * tdz <= thitDist * thitDist) {
+            b.hitIds.add(t.id);
+            const impactPos = b.mesh.position.clone();
+            this.vfx.spawnHitSparks(impactPos, 0xffaa33);
+            this.sound.playHit(this.combo);
+            this._applyDamageToTurret(t, b.damage, b.kind, impactPos);
+
+            if (b.splashRadius > 0) {
+              this.vfx.spawnShockwave(impactPos, 0xff9a2e, b.splashRadius * 0.85);
+            }
+            if (!b.piercing) {
+              removeBullet = true;
+              break;
+            }
+          }
+        }
+      }
+
+      if (removeBullet) {
+        this.weapons.removeBulletAt(i);
+        continue;
+      }
 
       for (let j = this.enemies.enemies.length - 1; j >= 0; j--) {
         const e = this.enemies.enemies[j];
@@ -1251,7 +1318,9 @@ export class GameEngine {
             name: boss.bossDef.name,
             title: boss.bossDef.title,
             hp: Math.max(0, Math.ceil(boss.hp)),
-            maxHp: boss.maxHp
+            maxHp: boss.maxHp,
+            layers: boss.hpLayers || 1,
+            aliveTurrets: boss.turrets ? boss.turrets.filter((t) => !t.dead).length : 0
           }
         : null
     });

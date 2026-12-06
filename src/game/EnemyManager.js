@@ -19,10 +19,19 @@ let nextEnemyId = 1;
  * Collect unique materials on an enemy/boss mesh ONCE and cache each material's true original
  * emissive color & intensity — completely fixing the shared-material permanent white-boss bug!
  */
-function collectUniqueMaterials(mesh) {
+function collectUniqueMaterials(mesh, excludedRoots = null) {
   const matSet = new Set();
+  const isExcluded = (obj) => {
+    if (!excludedRoots || excludedRoots.length === 0) return false;
+    let cur = obj;
+    while (cur) {
+      if (excludedRoots.includes(cur)) return true;
+      cur = cur.parent;
+    }
+    return false;
+  };
   mesh.traverse((child) => {
-    if (child.isMesh && child.material && child.material.emissive) {
+    if (child.isMesh && child.material && child.material.emissive && !isExcluded(child)) {
       const m = child.material;
       if (!m.userData._cachedHitState) {
         m.userData._cachedHitState = true;
@@ -43,11 +52,14 @@ export class EnemyManager {
 
     this.enemies = [];
     this.enemyBullets = [];
+    this.telegraphs = [];
     this.boss = null;
 
     this.bulletGeo = new THREE.SphereGeometry(0.32, 8, 8);
     this.sniperGeo = new THREE.CylinderGeometry(0.14, 0.14, 2.0, 8);
     this.sniperGeo.rotateX(Math.PI / 2);
+    this.telegraphGeo = new THREE.PlaneGeometry(1, 1);
+    this.telegraphGeo.rotateX(-Math.PI / 2);
   }
 
   clearAll() {
@@ -62,6 +74,16 @@ export class EnemyManager {
       b.mesh.material.dispose();
     }
     this.enemyBullets = [];
+    this.clearTelegraphs();
+  }
+
+  clearTelegraphs() {
+    for (const t of this.telegraphs) {
+      this.scene.remove(t.group);
+      t.outerMat.dispose();
+      t.coreMat.dispose();
+    }
+    this.telegraphs = [];
   }
 
   clearEnemyBullets() {
@@ -157,15 +179,22 @@ export class EnemyManager {
     mesh.position.set(0, 0, -52);
     this.scene.add(mesh);
 
+    const mounts = mesh.userData.turretMounts || [];
+    const mountMeshes = mounts.map((m) => m.mesh);
+    const turretMaxHp = Math.max(180, Math.round(bossDef.hp * 0.14));
+
     const boss = {
       id: nextEnemyId++,
       type: 'boss',
       isBoss: true,
       bossDef,
       mesh,
-      materials: collectUniqueMaterials(mesh),
+      materials: collectUniqueMaterials(mesh, mountMeshes),
       hp: bossDef.hp,
       maxHp: bossDef.hp,
+      hpLayers: bossDef.hpLayers || 1,
+      hasWingTurrets: !!bossDef.hasWingTurrets && mounts.length > 0,
+      turrets: [],
       radius: 4.5,
       speed: 7.5,
       fireTimer: 1.8,
@@ -181,9 +210,122 @@ export class EnemyManager {
       damageSparkTimer: 0,
       dead: false
     };
+
+    for (const m of mounts) {
+      boss.turrets.push({
+        id: nextEnemyId++,
+        side: m.side,
+        boss,
+        mesh: m.mesh,
+        turretHead: m.mesh.userData.turretHead,
+        materials: collectUniqueMaterials(m.mesh),
+        hp: turretMaxHp,
+        maxHp: turretMaxHp,
+        radius: 2.05,
+        hitFlash: 0,
+        fireTimer: 1.5 + (m.side > 0 ? 0.65 : 0),
+        worldPos: new THREE.Vector3(),
+        dead: false
+      });
+    }
+
     this.boss = boss;
     this.enemies.push(boss);
     return boss;
+  }
+
+  damageTurret(turret, amount) {
+    if (!turret || turret.dead) return false;
+    turret.hp -= amount;
+    turret.hitFlash = 0.075;
+
+    for (const m of turret.materials) {
+      if (m.userData._origEmissiveHex === 0x000000) {
+        m.emissive.setHex(0x883a14);
+        m.emissiveIntensity = 0.9;
+      } else {
+        m.emissiveIntensity = m.userData._origEmissiveIntensity * 1.75;
+      }
+    }
+
+    if (turret.hp <= 0) {
+      turret.dead = true;
+      turret.mesh.visible = false;
+      turret.boss.mesh.updateMatrixWorld();
+      turret.mesh.getWorldPosition(turret.worldPos);
+      turret.worldPos.y = 0;
+
+      this.vfx.spawnExplosion(turret.worldPos, 0xff7b24, 2.1);
+      this.vfx.spawnShockwave(turret.worldPos, 0xffd028, 6.8);
+      this.vfx.addShake(0.65);
+      this.sound.playExplosion(true);
+      return true;
+    }
+    return false;
+  }
+
+  _spawnTelegraph({ originFn, targetPos = null, straightZ = true, duration = 0.7, width = 0.42, color = 0xff1e44, cancelIf = null, onFire }) {
+    const group = new THREE.Group();
+    const outerMat = new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity: 0.42,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    const coreMat = new THREE.MeshBasicMaterial({
+      color: 0xffd6dc,
+      transparent: true,
+      opacity: 0.72,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    const outer = new THREE.Mesh(this.telegraphGeo, outerMat);
+    const core = new THREE.Mesh(this.telegraphGeo, coreMat);
+    core.position.y = 0.02;
+    group.add(outer);
+    group.add(core);
+    this.scene.add(group);
+
+    const t = {
+      group,
+      outer,
+      core,
+      outerMat,
+      coreMat,
+      originFn,
+      targetPos: targetPos ? targetPos.clone() : null,
+      straightZ,
+      width,
+      timer: duration,
+      duration,
+      cancelIf,
+      onFire
+    };
+    this._positionTelegraph(t, 0);
+    this.telegraphs.push(t);
+  }
+
+  _positionTelegraph(t, progress) {
+    const orig = t.originFn();
+    const tx = t.straightZ ? orig.x : t.targetPos.x;
+    const tz = t.straightZ ? 26 : t.targetPos.z;
+    const dx = tx - orig.x;
+    const dz = tz - orig.z;
+    const len = Math.max(2, Math.hypot(dx, dz));
+    const endX = orig.x + (dx / len) * Math.max(len, 46);
+    const endZ = orig.z + (dz / len) * Math.max(len, 46);
+    const fullLen = Math.hypot(endX - orig.x, endZ - orig.z);
+
+    t.group.position.set((orig.x + endX) * 0.5, 0.12, (orig.z + endZ) * 0.5);
+    t.group.rotation.y = Math.atan2(endX - orig.x, endZ - orig.z);
+
+    const pulse = 0.72 + Math.sin(progress * 44) * 0.28;
+    const narrow = t.width * (1.2 - progress * 0.45);
+    t.outer.scale.set(narrow * (0.9 + pulse * 0.2), 1, fullLen);
+    t.core.scale.set(Math.max(0.08, narrow * 0.24), 1, fullLen);
+    t.outerMat.opacity = (0.28 + progress * 0.48) * pulse;
+    t.coreMat.opacity = 0.45 + progress * 0.52;
   }
 
   _spawnEnemyBullet(pos, vx, vz, color = 0xff4b5c, damage = 14, isSniper = false) {
@@ -232,6 +374,7 @@ export class EnemyManager {
     if (enemy.hp <= 0) {
       enemy.dead = true;
       if (enemy.isBoss) {
+        this.clearTelegraphs();
         // Multi-burst epic boss detonation!
         const bp = enemy.mesh.position.clone();
         this.vfx.spawnExplosion(bp, enemy.color, 3.6);
@@ -390,6 +533,28 @@ export class EnemyManager {
         this.enemyBullets.splice(i, 1);
       }
     }
+
+    for (let i = this.telegraphs.length - 1; i >= 0; i--) {
+      const t = this.telegraphs[i];
+      if (t.cancelIf && t.cancelIf()) {
+        this.scene.remove(t.group);
+        t.outerMat.dispose();
+        t.coreMat.dispose();
+        this.telegraphs.splice(i, 1);
+        continue;
+      }
+      t.timer -= dt;
+      const progress = Math.min(1, Math.max(0, 1 - t.timer / t.duration));
+      if (t.timer <= 0) {
+        this.scene.remove(t.group);
+        t.outerMat.dispose();
+        t.coreMat.dispose();
+        this.telegraphs.splice(i, 1);
+        t.onFire();
+      } else {
+        this._positionTelegraph(t, progress);
+      }
+    }
   }
 
   _updateBoss(boss, dt, playerPos, bulletSpeedScale, damageScale, difficulty) {
@@ -406,6 +571,30 @@ export class EnemyManager {
     if (boss.mesh.userData.rotatingParts) {
       for (const rp of boss.mesh.userData.rotatingParts) {
         rp.mesh.rotation[rp.axis] += dt * rp.speed * rotMult;
+      }
+    }
+
+    // Update boss wing turrets (flash restore, worldPos tracking, aiming & flanking shots)
+    let aliveTurrets = 0;
+    if (boss.turrets && boss.turrets.length > 0) {
+      boss.mesh.updateMatrixWorld();
+      for (const t of boss.turrets) {
+        if (t.dead) continue;
+        aliveTurrets++;
+        if (t.hitFlash > 0) {
+          t.hitFlash -= dt;
+          if (t.hitFlash <= 0) {
+            for (const m of t.materials) {
+              m.emissive.setHex(m.userData._origEmissiveHex);
+              m.emissiveIntensity = m.userData._origEmissiveIntensity;
+            }
+          }
+        }
+        t.mesh.getWorldPosition(t.worldPos);
+        t.worldPos.y = 0;
+        if (t.turretHead) {
+          t.turretHead.rotation.y = Math.atan2(playerPos.x - t.worldPos.x, playerPos.z - t.worldPos.z) * 0.45;
+        }
       }
     }
 
@@ -433,7 +622,28 @@ export class EnemyManager {
     boss.mesh.position.z = boss.targetZ + Math.cos(boss.age * 0.9) * 2.2;
     boss.mesh.rotation.z = -Math.cos(boss.age * strafeSpeed) * 0.16;
 
-    boss.fireTimer -= dt * (boss.bossDef.attackSpeed || 1.0) * (enraged ? 1.32 : 1.0);
+    // Surviving wing turrets fire independent flanking plasma bolts
+    if (boss.turrets && boss.turrets.length > 0) {
+      const spd = 19 * bulletSpeedScale;
+      const dmg = 12 * damageScale;
+      for (const t of boss.turrets) {
+        if (t.dead) continue;
+        t.fireTimer -= dt * (enraged ? 1.25 : 1.0);
+        if (t.fireTimer <= 0) {
+          t.fireTimer = 2.35;
+          const adx = playerPos.x - t.worldPos.x;
+          const adz = playerPos.z - t.worldPos.z;
+          const l = Math.hypot(adx, adz) || 1;
+          this._spawnEnemyBullet(t.worldPos.clone(), (adx / l) * spd, (adz / l) * spd, 0xff8a29, dmg);
+        }
+      }
+    }
+
+    const turretCadence = boss.hasWingTurrets
+      ? (aliveTurrets >= 2 ? 1.0 : aliveTurrets === 1 ? 0.84 : 0.68)
+      : 1.0;
+
+    boss.fireTimer -= dt * (boss.bossDef.attackSpeed || 1.0) * (enraged ? 1.32 : 1.0) * turretCadence;
     if (boss.fireTimer > 0) return;
 
     const patterns = boss.bossDef.patterns || ['spread5', 'aimed_burst'];
@@ -459,14 +669,48 @@ export class EnemyManager {
       }
       boss.fireTimer = 1.25;
     } else if (pat === 'aimed_burst') {
-      [-2.8, 0, 2.8].forEach((offX) => {
-        const p = new THREE.Vector3(origin.x + offX, 0, origin.z);
-        const adx = playerPos.x - p.x;
-        const adz = playerPos.z - p.z;
-        const l = Math.hypot(adx, adz) || 1;
-        this._spawnEnemyBullet(p, (adx / l) * spd * 1.25, (adz / l) * spd * 1.25, 0xfff066, dmg, true);
-      });
-      boss.fireTimer = 1.05;
+      const useTelegraph = difficulty >= 4 || enraged;
+      if (useTelegraph) {
+        const lockedTarget = playerPos.clone();
+        this.sound.playLaser(true, -0.35);
+        [-2.8, 0, 2.8].forEach((offX) => {
+          this._spawnTelegraph({
+            originFn: () => new THREE.Vector3(boss.mesh.position.x + offX, 0, boss.mesh.position.z + 2.8),
+            targetPos: lockedTarget,
+            straightZ: false,
+            duration: 0.7,
+            width: 0.34,
+            color: 0xff2244,
+            cancelIf: () => boss.dead,
+            onFire: () => {
+              const p = new THREE.Vector3(boss.mesh.position.x + offX, 0, boss.mesh.position.z + 2.8);
+              const adx = lockedTarget.x - p.x;
+              const adz = lockedTarget.z - p.z;
+              const l = Math.hypot(adx, adz) || 1;
+              for (let k = 0; k < 2; k++) {
+                this._spawnEnemyBullet(
+                  new THREE.Vector3(p.x, 0, p.z + k * 0.9),
+                  (adx / l) * spd * 1.4,
+                  (adz / l) * spd * 1.4,
+                  0xfff066,
+                  dmg * 1.1,
+                  true
+                );
+              }
+            }
+          });
+        });
+        boss.fireTimer = 1.55;
+      } else {
+        [-2.8, 0, 2.8].forEach((offX) => {
+          const p = new THREE.Vector3(origin.x + offX, 0, origin.z);
+          const adx = playerPos.x - p.x;
+          const adz = playerPos.z - p.z;
+          const l = Math.hypot(adx, adz) || 1;
+          this._spawnEnemyBullet(p, (adx / l) * spd * 1.25, (adz / l) * spd * 1.25, 0xfff066, dmg, true);
+        });
+        boss.fireTimer = 1.05;
+      }
     } else if (pat === 'radial_ring') {
       const count = enraged ? 16 : 12;
       for (let i = 0; i < count; i++) {
@@ -482,19 +726,84 @@ export class EnemyManager {
       }
       boss.fireTimer = 0.55;
     } else if (pat === 'twin_beam') {
-      [-3.5, 3.5].forEach((ox) => {
-        for (let k = 0; k < 3; k++) {
-          this._spawnEnemyBullet(
-            new THREE.Vector3(origin.x + ox, 0, origin.z + k * 1.1),
-            0,
-            spd * 1.45,
-            0x38f6ff,
-            dmg * 1.15,
-            true
-          );
+      // 0.7s Red Telegraph Laser sightline before heavy beam burst!
+      // If boss has wing turrets, only surviving wing turrets fire their beam lane (0 alive -> weak single center beam)
+      this.sound.playBossWarning();
+      if (boss.hasWingTurrets) {
+        const activeTurrets = boss.turrets.filter((t) => !t.dead);
+        if (activeTurrets.length > 0) {
+          for (const t of activeTurrets) {
+            this._spawnTelegraph({
+              originFn: () => t.worldPos.clone(),
+              straightZ: true,
+              duration: 0.7,
+              width: 0.56,
+              color: 0xff1e3d,
+              cancelIf: () => boss.dead || t.dead,
+              onFire: () => {
+                this.sound.playLaser(true, -0.25);
+                for (let k = 0; k < 4; k++) {
+                  this._spawnEnemyBullet(
+                    new THREE.Vector3(t.worldPos.x, 0, t.worldPos.z + k * 1.15),
+                    0,
+                    spd * 1.6,
+                    0x38f6ff,
+                    dmg * 1.25,
+                    true
+                  );
+                }
+              }
+            });
+          }
+        } else {
+          this._spawnTelegraph({
+            originFn: () => new THREE.Vector3(boss.mesh.position.x, 0, boss.mesh.position.z + 2.8),
+            straightZ: true,
+            duration: 0.7,
+            width: 0.4,
+            color: 0xff1e3d,
+            cancelIf: () => boss.dead,
+            onFire: () => {
+              this.sound.playLaser(true, -0.15);
+              for (let k = 0; k < 3; k++) {
+                this._spawnEnemyBullet(
+                  new THREE.Vector3(boss.mesh.position.x, 0, boss.mesh.position.z + 2.8 + k * 1.1),
+                  0,
+                  spd * 1.45,
+                  0x38f6ff,
+                  dmg * 1.1,
+                  true
+                );
+              }
+            }
+          });
         }
-      });
-      boss.fireTimer = 1.15;
+      } else {
+        [-3.5, 3.5].forEach((ox) => {
+          this._spawnTelegraph({
+            originFn: () => new THREE.Vector3(boss.mesh.position.x + ox, 0, boss.mesh.position.z + 2.8),
+            straightZ: true,
+            duration: 0.7,
+            width: 0.52,
+            color: 0xff1e3d,
+            cancelIf: () => boss.dead,
+            onFire: () => {
+              this.sound.playLaser(true, -0.2);
+              for (let k = 0; k < 3; k++) {
+                this._spawnEnemyBullet(
+                  new THREE.Vector3(boss.mesh.position.x + ox, 0, boss.mesh.position.z + 2.8 + k * 1.1),
+                  0,
+                  spd * 1.5,
+                  0x38f6ff,
+                  dmg * 1.18,
+                  true
+                );
+              }
+            }
+          });
+        });
+      }
+      boss.fireTimer = 1.65;
     } else if (pat === 'summon_drones') {
       if (this.enemies.length < 7) {
         this._createEnemy('scout', origin.x - 5.5, origin.z, 1 + difficulty * 0.12, difficulty, 0);

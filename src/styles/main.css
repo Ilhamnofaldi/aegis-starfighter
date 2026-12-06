@@ -932,10 +932,30 @@ body {
 .boss-header {
   display: flex;
   justify-content: space-between;
+  align-items: center;
+  gap: 8px;
   font-family: var(--font-display);
   font-size: 0.78rem;
   color: #ff9cb0;
   margin-bottom: 6px;
+}
+
+.boss-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.boss-layers {
+  font-weight: 800;
+  font-size: 0.7rem;
+  padding: 1px 7px;
+  border-radius: 99px;
+  background: rgba(255, 62, 108, 0.32);
+  border: 1px solid rgba(255, 212, 82, 0.75);
+  color: #ffe27a;
+  letter-spacing: 0.04em;
 }
 
 .boss-track {
@@ -1847,6 +1867,11 @@ body {
   .boss-header {
     font-size: 0.64rem;
     margin-bottom: 4px;
+  }
+
+  .boss-layers {
+    font-size: 0.56rem;
+    padding: 1px 5px;
   }
 
   .boss-track {
