@@ -71,39 +71,6 @@ const ui = new UIManager({
     }
   },
 
-  async onOpenLeaderboard() {
-    sound.init();
-    sound.playUI();
-    ui.openLeaderboardModal();
-    const res = await Telemetry.fetchLeaderboard(20);
-    ui.renderLeaderboard(res.entries, res.ok);
-  },
-
-  async onSubmitScore(callsign, result) {
-    sound.playUI();
-    if (!callsign || callsign.length < 2) {
-      ui.setSubmitStatus('Enter at least 2 characters for your callsign!', true);
-      return;
-    }
-    Telemetry.saveCallsign(callsign.toUpperCase());
-    ui.setSubmitStatus('Transmitting to orbital rankings...', false);
-    const res = await Telemetry.submitScore({
-      callsign,
-      shipId: saveData.selectedShipId,
-      sectorId: result.sectorId,
-      score: result.score,
-      kills: result.kills,
-      weaponLevel: result.weaponLevel,
-      rank: result.rank
-    });
-    if (res.ok) {
-      sound.playPickup(true);
-      ui.setSubmitStatus(`RECORDED! GLOBAL RANK #${res.position}`, false, true);
-    } else {
-      ui.setSubmitStatus(res.error || 'Could not submit score.', true);
-    }
-  },
-
   onBuyUpgrade(upgradeId) {
     const def = HANGAR_UPGRADES.find((u) => u.id === upgradeId);
     if (!def) return;
@@ -224,7 +191,7 @@ const engine = new GameEngine(canvas, sound, {
       kills: result.kills,
       rank: result.rank
     });
-    ui.showResult(true, result, Telemetry.getSavedCallsign());
+    ui.showResult(true, result);
   },
   onGameOver(result) {
     saveData.hasPlayed = true;
@@ -239,7 +206,7 @@ const engine = new GameEngine(canvas, sound, {
       score: result.score,
       kills: result.kills
     });
-    ui.showResult(false, result, Telemetry.getSavedCallsign());
+    ui.showResult(false, result);
   }
 });
 

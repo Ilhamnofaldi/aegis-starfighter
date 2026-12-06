@@ -54,11 +54,6 @@
                 <span id="hangar-credits-sub" class="btn-sub">150 CR</span>
               </button>
 
-              <button id="btn-leaderboard" class="btn btn-secondary">
-                <span class="btn-label">HALL OF FAME</span>
-                <span class="btn-sub">GLOBAL TOP PILOTS</span>
-              </button>
-
               <button id="btn-settings" class="btn btn-ghost">
                 <span class="btn-label">SETTINGS</span>
                 <span class="btn-sub">AUDIO / CONTROLS / GFX</span>
@@ -295,55 +290,11 @@
             <div class="r-stat"><span>CREDITS EARNED</span><strong id="res-credits" class="gold">+0 CR</strong></div>
           </div>
 
-          <div id="result-submit-box" class="submit-score-box">
-            <input id="input-callsign" class="sci-input" type="text" maxlength="16" placeholder="ENTER PILOT CALLSIGN..." />
-            <button id="btn-submit-score" class="btn btn-primary btn-sm">SUBMIT SCORE</button>
-          </div>
-          <div id="submit-status" class="submit-status hidden"></div>
-
           <div class="result-actions">
             <button id="btn-res-next" class="btn btn-primary">NEXT SECTOR →</button>
             <button id="btn-res-retry" class="btn btn-secondary">PLAY AGAIN</button>
             <button id="btn-res-hangar" class="btn btn-secondary">HANGAR</button>
             <button id="btn-res-menu" class="btn btn-ghost">MAIN MENU</button>
-          </div>
-        </div>
-      </section>
-
-      <!-- GLOBAL LEADERBOARD MODAL -->
-      <section id="screen-leaderboard" class="screen modal-backdrop">
-        <div class="modal-card lb-card">
-          <div class="modal-header">
-            <div>
-              <div class="topbar-kicker">GLOBAL CLOUDFLARE RANKINGS</div>
-              <h2>HALL OF FAME</h2>
-            </div>
-            <button id="btn-lb-close" class="btn btn-ghost btn-sm">✕</button>
-          </div>
-
-          <div class="lb-table-wrap">
-            <table class="lb-table">
-              <thead>
-                <tr>
-                  <th>#</th>
-                  <th>PILOT</th>
-                  <th>SHIP</th>
-                  <th>SECTOR</th>
-                  <th>SCORE</th>
-                  <th>RANK</th>
-                </tr>
-              </thead>
-              <tbody id="lb-rows">
-                <tr><td colspan="6" class="lb-empty">Loading global rankings...</td></tr>
-              </tbody>
-            </table>
-          </div>
-
-          <div class="modal-footer">
-            <a href="/stats" target="_blank" rel="noopener" class="btn btn-secondary btn-sm" style="text-decoration:none;">
-              LIVE ANALYTICS (/stats)
-            </a>
-            <button id="btn-lb-refresh" class="btn btn-primary btn-sm">↻ REFRESH</button>
           </div>
         </div>
       </section>

@@ -181,9 +181,9 @@ const STATS_DASHBOARD_HTML = `<!DOCTYPE html>
 
   <div class="main-grid">
     <div class="card">
-      <h2>GLOBAL HALL OF FAME (TOP 15)</h2>
+      <h2>TOP MISSION SCORES (AUTO-TRACKED)</h2>
       <table>
-        <thead><tr><th>#</th><th>PILOT</th><th>SHIP</th><th>SEC</th><th>SCORE</th><th>GEO</th></tr></thead>
+        <thead><tr><th>#</th><th>SHIP</th><th>SECTOR</th><th>SCORE</th><th>KILLS</th><th>GEO</th></tr></thead>
         <tbody id="lb-body"><tr><td colspan="6" class="empty">Loading...</td></tr></tbody>
       </table>
     </div>
@@ -250,16 +250,16 @@ const STATS_DASHBOARD_HTML = `<!DOCTYPE html>
         })));
 
         const lbEl = document.getElementById('lb-body');
-        if (!d.leaderboard || d.leaderboard.length === 0) {
-          lbEl.innerHTML = '<tr><td colspan="6" class="empty">No scores submitted yet!</td></tr>';
+        if (!d.topRuns || d.topRuns.length === 0) {
+          lbEl.innerHTML = '<tr><td colspan="6" class="empty">No missions finished yet!</td></tr>';
         } else {
-          lbEl.innerHTML = d.leaderboard.map((row, i) => \`
+          lbEl.innerHTML = d.topRuns.map((row, i) => \`
             <tr>
               <td>#\${i + 1}</td>
-              <td><strong>\${esc(row.callsign)}</strong></td>
               <td>\${row.ship_id === 'viper' ? 'VIPER-X' : 'VALKYRIE'}</td>
               <td>S\${String(row.sector_id).padStart(2,'0')}</td>
               <td style="color:var(--gold);font-weight:700;">\${Number(row.score).toLocaleString()}</td>
+              <td>\${Number(row.kills || 0).toLocaleString()}</td>
               <td>\${esc(row.country || 'XX')}</td>
             </tr>
           \`).join('');
@@ -431,7 +431,9 @@ export default {
                SUM(CASE WHEN event_type IN ('sector_clear', 'game_over') THEN kills ELSE 0 END) AS totalKills
              FROM events`
           ).first(),
-          env.DB.prepare('SELECT MAX(score) AS topScore FROM leaderboard').first(),
+          env.DB.prepare(
+            "SELECT MAX(score) AS topScore FROM events WHERE event_type IN ('sector_clear', 'game_over')"
+          ).first(),
           env.DB.prepare(
             `SELECT ship_id, COUNT(*) AS plays
              FROM events
@@ -463,8 +465,9 @@ export default {
              ORDER BY sector_id ASC`
           ).all(),
           env.DB.prepare(
-            `SELECT callsign, ship_id, sector_id, score, kills, rank, country
-             FROM leaderboard
+            `SELECT ship_id, sector_id, score, kills, rank, country
+             FROM events
+             WHERE event_type IN ('sector_clear', 'game_over') AND score > 0
              ORDER BY score DESC
              LIMIT 15`
           ).all(),
@@ -490,7 +493,7 @@ export default {
           countries: countriesRes.results || [],
           devices: devicesRes.results || [],
           sectors: sectorsRes.results || [],
-          leaderboard: lbRes.results || [],
+          topRuns: lbRes.results || [],
           recentEvents: recentRes.results || []
         });
       } catch (err) {
