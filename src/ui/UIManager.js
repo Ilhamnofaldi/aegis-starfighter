@@ -14,10 +14,12 @@ export class UIManager {
       hangar: document.getElementById('screen-hangar'),
       sectors: document.getElementById('screen-sectors'),
       settings: document.getElementById('screen-settings'),
+      leaderboard: document.getElementById('screen-leaderboard'),
       hud: document.getElementById('screen-hud'),
       pause: document.getElementById('screen-pause'),
       result: document.getElementById('screen-result')
     };
+    this.lastResult = null;
 
     this._bindEvents();
   }
@@ -27,7 +29,23 @@ export class UIManager {
     document.getElementById('btn-continue').addEventListener('click', () => this.handlers.onContinue());
     document.getElementById('btn-play').addEventListener('click', () => this.handlers.onOpenSectors());
     document.getElementById('btn-hangar').addEventListener('click', () => this.handlers.onOpenHangar());
+    document.getElementById('btn-leaderboard').addEventListener('click', () => this.handlers.onOpenLeaderboard());
     document.getElementById('btn-settings').addEventListener('click', () => this.openSettings('title'));
+
+    // Leaderboard modal
+    document.getElementById('btn-lb-close').addEventListener('click', () => {
+      this.screens.leaderboard.classList.remove('active');
+    });
+    document.getElementById('btn-lb-refresh').addEventListener('click', () => this.handlers.onOpenLeaderboard());
+
+    // Submit score on result screen
+    document.getElementById('btn-submit-score').addEventListener('click', () => {
+      const input = document.getElementById('input-callsign');
+      const name = (input.value || '').trim();
+      if (this.lastResult) {
+        this.handlers.onSubmitScore(name, this.lastResult);
+      }
+    });
 
     // Hangar
     document.getElementById('btn-hangar-back').addEventListener('click', () => this.handlers.onBackToTitle());
@@ -392,7 +410,8 @@ export class UIManager {
     }, style === 'boss' ? 2500 : 2100);
   }
 
-  showResult(isVictory, result) {
+  showResult(isVictory, result, savedCallsign = '') {
+    this.lastResult = { ...result, rank: isVictory ? result.rank : 'D' };
     this.screens.result.classList.add('active');
     const isFinalClear = isVictory && result.sectorId >= SECTORS.length;
 
@@ -418,6 +437,23 @@ export class UIManager {
     document.getElementById('res-weapon').textContent = `LV.${result.weaponLevel}`;
     document.getElementById('res-credits').textContent = `+${result.credits} CR`;
 
+    // Score submission form
+    const submitBox = document.getElementById('result-submit-box');
+    const statusEl = document.getElementById('submit-status');
+    const callsignInput = document.getElementById('input-callsign');
+    const submitBtn = document.getElementById('btn-submit-score');
+
+    statusEl.classList.add('hidden');
+    statusEl.classList.remove('err');
+    if (result.score > 0) {
+      submitBox.classList.remove('hidden');
+      callsignInput.value = savedCallsign || '';
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'SUBMIT SCORE';
+    } else {
+      submitBox.classList.add('hidden');
+    }
+
     const nextBtn = document.getElementById('btn-res-next');
     if (isVictory && result.sectorId < SECTORS.length) {
       nextBtn.classList.remove('hidden');
@@ -425,5 +461,53 @@ export class UIManager {
     } else {
       nextBtn.classList.add('hidden');
     }
+  }
+
+  setSubmitStatus(message, isError = false, lockButton = false) {
+    const statusEl = document.getElementById('submit-status');
+    const submitBtn = document.getElementById('btn-submit-score');
+    statusEl.textContent = message;
+    statusEl.classList.remove('hidden');
+    statusEl.classList.toggle('err', isError);
+    if (lockButton) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'SUBMITTED ✓';
+    }
+  }
+
+  openLeaderboardModal() {
+    this.screens.leaderboard.classList.add('active');
+    document.getElementById('lb-rows').innerHTML =
+      '<tr><td colspan="6" class="lb-empty">Loading global rankings...</td></tr>';
+  }
+
+  renderLeaderboard(entries, ok = true) {
+    const tbody = document.getElementById('lb-rows');
+    if (!ok) {
+      tbody.innerHTML =
+        '<tr><td colspan="6" class="lb-empty">Global rankings available on live Cloudflare deployment.</td></tr>';
+      return;
+    }
+    if (!entries || entries.length === 0) {
+      tbody.innerHTML =
+        '<tr><td colspan="6" class="lb-empty">No scores yet — finish a mission and claim #1!</td></tr>';
+      return;
+    }
+    const esc = (s) =>
+      String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+    tbody.innerHTML = entries
+      .map(
+        (row, idx) => `
+      <tr>
+        <td><strong>#${idx + 1}</strong></td>
+        <td><strong>${esc(row.callsign)}</strong> <span style="color:var(--muted);font-size:0.76rem;">(${esc(row.country || 'XX')})</span></td>
+        <td>${row.ship_id === 'viper' ? 'VIPER-X' : 'VALKYRIE'}</td>
+        <td>S${String(row.sector_id).padStart(2, '0')}</td>
+        <td style="color:var(--gold);font-weight:700;">${Number(row.score).toLocaleString()}</td>
+        <td>${esc(row.rank || 'C')}</td>
+      </tr>`
+      )
+      .join('');
   }
 }

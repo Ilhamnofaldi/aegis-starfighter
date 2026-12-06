@@ -4,6 +4,16 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <title>AEGIS STARFIGHTER 3D — Galactic Armada</title>
+    <meta name="description" content="Pilot elite 3D orbital starfighters across 10 escalating deep-space sectors. Evolve weapons into missiles, railguns, Tesla chain-lightning & cluster bombs!" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://aegis-starfigter.ext-ompe.workers.dev/" />
+    <meta property="og:title" content="AEGIS STARFIGHTER 3D — Deep Space Tactical Shooter" />
+    <meta property="og:description" content="Play free in your browser! 2 playable 3D starfighters, 10 escalating deep-space sectors, multi-phase bosses, homing missiles, railguns & Tesla lightning." />
+    <meta property="og:image" content="https://aegis-starfigter.ext-ompe.workers.dev/assets/ship_valkyrie.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="AEGIS STARFIGHTER 3D — Play in Browser" />
+    <meta name="twitter:description" content="3D deep-space combat shooter with 10 sectors, multi-phase bosses, and progressive weapon evolution." />
+    <meta name="twitter:image" content="https://aegis-starfigter.ext-ompe.workers.dev/assets/ship_valkyrie.jpg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -42,6 +52,11 @@
               <button id="btn-hangar" class="btn btn-secondary">
                 <span class="btn-label">HANGAR &amp; UPGRADES</span>
                 <span id="hangar-credits-sub" class="btn-sub">150 CR</span>
+              </button>
+
+              <button id="btn-leaderboard" class="btn btn-secondary">
+                <span class="btn-label">HALL OF FAME</span>
+                <span class="btn-sub">GLOBAL TOP PILOTS</span>
               </button>
 
               <button id="btn-settings" class="btn btn-ghost">
@@ -280,11 +295,55 @@
             <div class="r-stat"><span>CREDITS EARNED</span><strong id="res-credits" class="gold">+0 CR</strong></div>
           </div>
 
+          <div id="result-submit-box" class="submit-score-box">
+            <input id="input-callsign" class="sci-input" type="text" maxlength="16" placeholder="ENTER PILOT CALLSIGN..." />
+            <button id="btn-submit-score" class="btn btn-primary btn-sm">SUBMIT SCORE</button>
+          </div>
+          <div id="submit-status" class="submit-status hidden"></div>
+
           <div class="result-actions">
             <button id="btn-res-next" class="btn btn-primary">NEXT SECTOR →</button>
             <button id="btn-res-retry" class="btn btn-secondary">PLAY AGAIN</button>
             <button id="btn-res-hangar" class="btn btn-secondary">HANGAR</button>
             <button id="btn-res-menu" class="btn btn-ghost">MAIN MENU</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- GLOBAL LEADERBOARD MODAL -->
+      <section id="screen-leaderboard" class="screen modal-backdrop">
+        <div class="modal-card lb-card">
+          <div class="modal-header">
+            <div>
+              <div class="topbar-kicker">GLOBAL CLOUDFLARE RANKINGS</div>
+              <h2>HALL OF FAME</h2>
+            </div>
+            <button id="btn-lb-close" class="btn btn-ghost btn-sm">✕</button>
+          </div>
+
+          <div class="lb-table-wrap">
+            <table class="lb-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>PILOT</th>
+                  <th>SHIP</th>
+                  <th>SECTOR</th>
+                  <th>SCORE</th>
+                  <th>RANK</th>
+                </tr>
+              </thead>
+              <tbody id="lb-rows">
+                <tr><td colspan="6" class="lb-empty">Loading global rankings...</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="modal-footer">
+            <a href="/stats" target="_blank" rel="noopener" class="btn btn-secondary btn-sm" style="text-decoration:none;">
+              LIVE ANALYTICS (/stats)
+            </a>
+            <button id="btn-lb-refresh" class="btn btn-primary btn-sm">↻ REFRESH</button>
           </div>
         </div>
       </section>

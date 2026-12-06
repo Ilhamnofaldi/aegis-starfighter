@@ -604,6 +604,11 @@ export class GameEngine {
           if (this.bossWarningTimer <= 0) {
             this.bossSpawned = true;
             this.enemies.spawnBoss(this.currentSector.boss, this.currentSector.difficulty);
+            this.callbacks.onBossReached?.({
+              sectorId: this.currentSector.id,
+              shipId: this.shipDef.id,
+              weaponLevel: this.weapons.currentTier.level
+            });
           }
         }
       }
@@ -664,6 +669,11 @@ export class GameEngine {
     this.sound.playPickup(true);
     this.vfx.spawnShockwave(this.playerPos, 0x00f6ff, 7.5);
     this.callbacks.onBanner?.(`WEAPON UPGRADE: ${tier.name}`, tier.summary, 'upgrade');
+    this.callbacks.onWeaponUpgrade?.({
+      sectorId: this.currentSector.id,
+      shipId: this.shipDef.id,
+      weaponLevel: tier.level
+    });
   }
 
   _handleCollisions() {

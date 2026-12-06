@@ -1,0 +1,504 @@
+function json(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store'
+    }
+  });
+}
+
+function detectDevice(userAgent = '') {
+  return /Android|iPhone|iPad|iPod|Mobile|webOS|BlackBerry/i.test(userAgent) ? 'Mobile' : 'Desktop';
+}
+
+function sanitizeText(str, maxLen = 24) {
+  return String(str || '')
+    .replace(/[^\w\s\-_.#]/g, '')
+    .trim()
+    .slice(0, maxLen);
+}
+
+const ALLOWED_EVENTS = new Set([
+  'page_view',
+  'game_start',
+  'ship_select',
+  'weapon_upgrade',
+  'boss_reached',
+  'sector_clear',
+  'game_over'
+]);
+
+const STATS_DASHBOARD_HTML = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AEGIS STARFIGHTER 3D — Live Telemetry & Analytics</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #050a16;
+      --card: rgba(11, 22, 44, 0.85);
+      --border: rgba(0, 229, 255, 0.28);
+      --cyan: #00e5ff;
+      --gold: #ffc43d;
+      --green: #22f295;
+      --red: #ff3b5c;
+      --purple: #be6bff;
+      --text: #eef6ff;
+      --muted: #8ea7c7;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: radial-gradient(circle at top right, #0e1e40, #050a16 62%);
+      color: var(--text);
+      font-family: 'Rajdhani', system-ui, sans-serif;
+      min-height: 100vh;
+      padding: 24px clamp(14px, 4vw, 44px);
+    }
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 24px;
+    }
+    .kicker { font-family: 'Orbitron', sans-serif; font-size: 0.72rem; letter-spacing: 0.2em; color: var(--cyan); }
+    h1 { font-family: 'Orbitron', sans-serif; font-size: clamp(1.3rem, 2.8vw, 2rem); margin-top: 4px; }
+    .actions { display: flex; gap: 10px; align-items: center; }
+    .btn {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 0.75rem;
+      padding: 10px 16px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: rgba(0, 175, 255, 0.2);
+      color: var(--text);
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .btn:hover { border-color: var(--cyan); box-shadow: 0 0 18px rgba(0,229,255,0.3); }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 14px;
+      margin-bottom: 22px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 18px;
+      backdrop-filter: blur(10px);
+    }
+    .kpi-label { font-family: 'Orbitron', sans-serif; font-size: 0.66rem; letter-spacing: 0.14em; color: var(--muted); }
+    .kpi-val { font-family: 'Orbitron', sans-serif; font-size: 1.9rem; font-weight: 800; color: var(--cyan); margin-top: 6px; }
+    .kpi-val.gold { color: var(--gold); }
+    .kpi-val.green { color: var(--green); }
+    .kpi-val.purple { color: var(--purple); }
+    .main-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+    .card h2 {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 0.88rem;
+      letter-spacing: 0.12em;
+      color: var(--cyan);
+      margin-bottom: 14px;
+      display: flex;
+      justify-content: space-between;
+    }
+    .bar-row { margin-bottom: 10px; }
+    .bar-head { display: flex; justify-content: space-between; font-size: 0.92rem; margin-bottom: 4px; }
+    .track { height: 9px; border-radius: 99px; background: rgba(255,255,255,0.08); overflow: hidden; }
+    .fill { height: 100%; background: linear-gradient(90deg, #2d8cff, #00e5ff); border-radius: 99px; }
+    .fill.gold { background: linear-gradient(90deg, #ff8c1a, #ffc43d); }
+    .fill.green { background: linear-gradient(90deg, #00c896, #22f295); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid rgba(255,255,255,0.08); }
+    th { font-family: 'Orbitron', sans-serif; font-size: 0.68rem; color: var(--muted); letter-spacing: 0.1em; }
+    .tag {
+      display: inline-block;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 0.64rem;
+      padding: 2px 7px;
+      border-radius: 4px;
+      background: rgba(0,229,255,0.16);
+      border: 1px solid rgba(0,229,255,0.4);
+      color: var(--cyan);
+    }
+    .tag.clear { background: rgba(34,242,149,0.16); border-color: var(--green); color: var(--green); }
+    .tag.over { background: rgba(255,59,92,0.18); border-color: var(--red); color: #ff9cb0; }
+    .live-status { font-size: 0.84rem; color: var(--green); }
+    .empty { color: var(--muted); font-style: italic; padding: 12px 0; }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div>
+      <div class="kicker">CLOUDFLARE WORKERS + D1 LIVE TELEMETRY</div>
+      <h1>AEGIS STARFIGHTER — ANALYTICS</h1>
+    </div>
+    <div class="actions">
+      <span id="updated-at" class="live-status">Loading...</span>
+      <button class="btn" onclick="loadStats()">↻ REFRESH</button>
+      <a class="btn" href="/">▶ PLAY GAME</a>
+    </div>
+  </div>
+
+  <div class="kpi-grid">
+    <div class="card"><div class="kpi-label">UNIQUE PILOTS</div><div id="kpi-visitors" class="kpi-val">—</div></div>
+    <div class="card"><div class="kpi-label">TOTAL PAGE VIEWS</div><div id="kpi-views" class="kpi-val">—</div></div>
+    <div class="card"><div class="kpi-label">MISSIONS LAUNCHED</div><div id="kpi-starts" class="kpi-val purple">—</div></div>
+    <div class="card"><div class="kpi-label">SECTORS CLEARED</div><div id="kpi-clears" class="kpi-val green">—</div></div>
+    <div class="card"><div class="kpi-label">HOSTILES DESTROYED</div><div id="kpi-kills" class="kpi-val gold">—</div></div>
+    <div class="card"><div class="kpi-label">TOP GLOBAL SCORE</div><div id="kpi-topscore" class="kpi-val gold">—</div></div>
+  </div>
+
+  <div class="main-grid">
+    <div class="card">
+      <h2>STARFIGHTER POPULARITY</h2>
+      <div id="ship-bars" class="empty">Loading...</div>
+    </div>
+    <div class="card">
+      <h2>TOP COUNTRIES &amp; DEVICES</h2>
+      <div id="country-bars" class="empty">Loading...</div>
+      <div id="device-bars" style="margin-top: 16px;"></div>
+    </div>
+    <div class="card">
+      <h2>SECTOR FUNNEL (1–10)</h2>
+      <div id="sector-bars" class="empty">Loading...</div>
+    </div>
+  </div>
+
+  <div class="main-grid">
+    <div class="card">
+      <h2>GLOBAL HALL OF FAME (TOP 15)</h2>
+      <table>
+        <thead><tr><th>#</th><th>PILOT</th><th>SHIP</th><th>SEC</th><th>SCORE</th><th>GEO</th></tr></thead>
+        <tbody id="lb-body"><tr><td colspan="6" class="empty">Loading...</td></tr></tbody>
+      </table>
+    </div>
+    <div class="card">
+      <h2>RECENT LIVE ACTIVITY</h2>
+      <table>
+        <thead><tr><th>EVENT</th><th>SHIP</th><th>SEC</th><th>SCORE</th><th>GEO</th><th>TIME (UTC)</th></tr></thead>
+        <tbody id="activity-body"><tr><td colspan="6" class="empty">Loading...</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+    function renderBars(containerId, items, fillClass = '') {
+      const el = document.getElementById(containerId);
+      if (!items || items.length === 0) {
+        el.innerHTML = '<div class="empty">No data yet — play a mission to populate!</div>';
+        return;
+      }
+      const max = Math.max(1, ...items.map(i => i.value));
+      el.innerHTML = items.map(i => \`
+        <div class="bar-row">
+          <div class="bar-head"><span>\${esc(i.label)}</span><strong>\${esc(i.display ?? i.value)}</strong></div>
+          <div class="track"><div class="fill \${fillClass}" style="width:\${Math.round((i.value / max) * 100)}%"></div></div>
+        </div>
+      \`).join('');
+    }
+    async function loadStats() {
+      try {
+        const res = await fetch('/api/analytics');
+        const d = await res.json();
+        document.getElementById('kpi-visitors').textContent = (d.summary.uniqueVisitors || 0).toLocaleString();
+        document.getElementById('kpi-views').textContent = (d.summary.totalViews || 0).toLocaleString();
+        document.getElementById('kpi-starts').textContent = (d.summary.missionsStarted || 0).toLocaleString();
+        document.getElementById('kpi-clears').textContent = (d.summary.sectorsCleared || 0).toLocaleString();
+        document.getElementById('kpi-kills').textContent = (d.summary.totalKills || 0).toLocaleString();
+        document.getElementById('kpi-topscore').textContent = (d.summary.topScore || 0).toLocaleString();
+
+        renderBars('ship-bars', (d.ships || []).map(s => ({
+          label: s.ship_id === 'viper' ? 'PHANTOM VIPER-X' : 'AEGIS VALKYRIE MK-I',
+          value: s.plays,
+          display: \`\${s.plays} launches\`
+        })));
+
+        renderBars('country-bars', (d.countries || []).map(c => ({
+          label: c.country || 'UNKNOWN',
+          value: c.count,
+          display: \`\${c.count} visits\`
+        })), 'gold');
+
+        renderBars('device-bars', (d.devices || []).map(dv => ({
+          label: 'Device: ' + (dv.device || 'Desktop'),
+          value: dv.count,
+          display: \`\${dv.count} visits\`
+        })), 'green');
+
+        renderBars('sector-bars', (d.sectors || []).map(sc => ({
+          label: \`Sector \${String(sc.sector_id).padStart(2, '0')}\`,
+          value: sc.starts,
+          display: \`\${sc.starts} plays / \${sc.clears} clears\`
+        })));
+
+        const lbEl = document.getElementById('lb-body');
+        if (!d.leaderboard || d.leaderboard.length === 0) {
+          lbEl.innerHTML = '<tr><td colspan="6" class="empty">No scores submitted yet!</td></tr>';
+        } else {
+          lbEl.innerHTML = d.leaderboard.map((row, i) => \`
+            <tr>
+              <td>#\${i + 1}</td>
+              <td><strong>\${esc(row.callsign)}</strong></td>
+              <td>\${row.ship_id === 'viper' ? 'VIPER-X' : 'VALKYRIE'}</td>
+              <td>S\${String(row.sector_id).padStart(2,'0')}</td>
+              <td style="color:var(--gold);font-weight:700;">\${Number(row.score).toLocaleString()}</td>
+              <td>\${esc(row.country || 'XX')}</td>
+            </tr>
+          \`).join('');
+        }
+
+        const actEl = document.getElementById('activity-body');
+        if (!d.recentEvents || d.recentEvents.length === 0) {
+          actEl.innerHTML = '<tr><td colspan="6" class="empty">Waiting for live flights...</td></tr>';
+        } else {
+          actEl.innerHTML = d.recentEvents.map(ev => {
+            const cls = ev.event_type === 'sector_clear' ? 'clear' : ev.event_type === 'game_over' ? 'over' : '';
+            return \`
+              <tr>
+                <td><span class="tag \${cls}">\${esc(ev.event_type.toUpperCase())}</span></td>
+                <td>\${ev.ship_id ? (ev.ship_id === 'viper' ? 'VIPER-X' : 'VALKYRIE') : '—'}</td>
+                <td>\${ev.sector_id ? 'S' + String(ev.sector_id).padStart(2,'0') : '—'}</td>
+                <td>\${ev.score ? Number(ev.score).toLocaleString() : '—'}</td>
+                <td>\${esc(ev.country || 'XX')}</td>
+                <td style="color:var(--muted);font-size:0.8rem;">\${esc((ev.created_at || '').slice(5, 16))}</td>
+              </tr>
+            \`;
+          }).join('');
+        }
+
+        document.getElementById('updated-at').textContent = 'LIVE • ' + new Date().toLocaleTimeString();
+      } catch (err) {
+        document.getElementById('updated-at').textContent = 'Error loading stats';
+      }
+    }
+    loadStats();
+    setInterval(loadStats, 15000);
+  </script>
+</body>
+</html>`;
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const { pathname } = url;
+
+    // 1. Live Standalone Analytics Dashboard
+    if (pathname === '/stats' || pathname === '/stats/') {
+      return new Response(STATS_DASHBOARD_HTML, {
+        headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }
+      });
+    }
+
+    // 2. Track visits & gameplay telemetry events
+    if (pathname === '/api/track' && request.method === 'POST') {
+      try {
+        const body = await request.json();
+        const visitorId = sanitizeText(body.visitorId || 'anon', 32) || 'anon';
+        const eventType = String(body.eventType || '');
+        if (!ALLOWED_EVENTS.has(eventType)) {
+          return json({ ok: false, error: 'Invalid eventType' }, 400);
+        }
+
+        const country = sanitizeText(request.cf?.country || 'XX', 8) || 'XX';
+        const device = detectDevice(request.headers.get('user-agent') || '');
+        const referrer = String(body.referrer || '').slice(0, 120);
+
+        if (eventType === 'page_view') {
+          await env.DB.prepare(
+            'INSERT INTO visits (visitor_id, country, device, referrer) VALUES (?, ?, ?, ?)'
+          )
+            .bind(visitorId, country, device, referrer)
+            .run();
+        } else {
+          const shipId = sanitizeText(body.shipId || '', 20);
+          const sectorId = Math.max(0, Math.min(20, Number(body.sectorId) || 0));
+          const weaponLevel = Math.max(1, Math.min(10, Number(body.weaponLevel) || 1));
+          const score = Math.max(0, Math.min(99999999, Math.floor(Number(body.score) || 0)));
+          const kills = Math.max(0, Math.min(99999, Math.floor(Number(body.kills) || 0)));
+          const rank = sanitizeText(body.rank || '', 4);
+
+          await env.DB.prepare(
+            `INSERT INTO events (visitor_id, event_type, ship_id, sector_id, weapon_level, score, kills, rank, country, device)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          )
+            .bind(visitorId, eventType, shipId, sectorId, weaponLevel, score, kills, rank, country, device)
+            .run();
+        }
+
+        return json({ ok: true });
+      } catch (err) {
+        return json({ ok: false, error: 'Failed to track event' }, 500);
+      }
+    }
+
+    // 3. Submit High Score to Global Hall of Fame
+    if (pathname === '/api/score' && request.method === 'POST') {
+      try {
+        const body = await request.json();
+        const callsign = sanitizeText(body.callsign || '', 16).toUpperCase();
+        if (callsign.length < 2) {
+          return json({ ok: false, error: 'Callsign must be at least 2 characters.' }, 400);
+        }
+        const shipId = body.shipId === 'viper' ? 'viper' : 'valkyrie';
+        const sectorId = Math.max(1, Math.min(10, Math.floor(Number(body.sectorId) || 1)));
+        const score = Math.max(0, Math.min(99999999, Math.floor(Number(body.score) || 0)));
+        const kills = Math.max(0, Math.min(99999, Math.floor(Number(body.kills) || 0)));
+        const weaponLevel = Math.max(1, Math.min(8, Math.floor(Number(body.weaponLevel) || 1)));
+        const rank = sanitizeText(body.rank || 'C', 2) || 'C';
+        const country = sanitizeText(request.cf?.country || 'XX', 8) || 'XX';
+
+        if (score <= 0) {
+          return json({ ok: false, error: 'Score must be greater than 0.' }, 400);
+        }
+
+        await env.DB.prepare(
+          `INSERT INTO leaderboard (callsign, ship_id, sector_id, score, kills, weapon_level, rank, country)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+          .bind(callsign, shipId, sectorId, score, kills, weaponLevel, rank, country)
+          .run();
+
+        const positionRow = await env.DB.prepare(
+          'SELECT COUNT(*) + 1 AS pos FROM leaderboard WHERE score > ?'
+        )
+          .bind(score)
+          .first();
+
+        return json({ ok: true, position: positionRow?.pos || 1 });
+      } catch (err) {
+        return json({ ok: false, error: 'Failed to submit score' }, 500);
+      }
+    }
+
+    // 4. Fetch Global Leaderboard
+    if (pathname === '/api/leaderboard' && request.method === 'GET') {
+      try {
+        const limit = Math.max(1, Math.min(50, Number(url.searchParams.get('limit')) || 20));
+        const { results } = await env.DB.prepare(
+          `SELECT id, callsign, ship_id, sector_id, score, kills, weapon_level, rank, country, created_at
+           FROM leaderboard
+           ORDER BY score DESC, created_at ASC
+           LIMIT ?`
+        )
+          .bind(limit)
+          .all();
+
+        return json({ ok: true, entries: results || [] });
+      } catch {
+        return json({ ok: false, entries: [] }, 500);
+      }
+    }
+
+    // 5. Fetch Aggregated Live Analytics JSON
+    if (pathname === '/api/analytics' && request.method === 'GET') {
+      try {
+        const [
+          visitStats,
+          eventStats,
+          topScoreRow,
+          shipsRes,
+          countriesRes,
+          devicesRes,
+          sectorsRes,
+          lbRes,
+          recentRes
+        ] = await Promise.all([
+          env.DB.prepare(
+            'SELECT COUNT(*) AS totalViews, COUNT(DISTINCT visitor_id) AS uniqueVisitors FROM visits'
+          ).first(),
+          env.DB.prepare(
+            `SELECT
+               SUM(CASE WHEN event_type = 'game_start' THEN 1 ELSE 0 END) AS missionsStarted,
+               SUM(CASE WHEN event_type = 'sector_clear' THEN 1 ELSE 0 END) AS sectorsCleared,
+               SUM(CASE WHEN event_type IN ('sector_clear', 'game_over') THEN kills ELSE 0 END) AS totalKills
+             FROM events`
+          ).first(),
+          env.DB.prepare('SELECT MAX(score) AS topScore FROM leaderboard').first(),
+          env.DB.prepare(
+            `SELECT ship_id, COUNT(*) AS plays
+             FROM events
+             WHERE event_type = 'game_start' AND ship_id != ''
+             GROUP BY ship_id
+             ORDER BY plays DESC`
+          ).all(),
+          env.DB.prepare(
+            `SELECT country, COUNT(*) AS count
+             FROM visits
+             GROUP BY country
+             ORDER BY count DESC
+             LIMIT 8`
+          ).all(),
+          env.DB.prepare(
+            `SELECT device, COUNT(*) AS count
+             FROM visits
+             GROUP BY device
+             ORDER BY count DESC`
+          ).all(),
+          env.DB.prepare(
+            `SELECT
+               sector_id,
+               SUM(CASE WHEN event_type = 'game_start' THEN 1 ELSE 0 END) AS starts,
+               SUM(CASE WHEN event_type = 'sector_clear' THEN 1 ELSE 0 END) AS clears
+             FROM events
+             WHERE sector_id > 0 AND event_type IN ('game_start', 'sector_clear')
+             GROUP BY sector_id
+             ORDER BY sector_id ASC`
+          ).all(),
+          env.DB.prepare(
+            `SELECT callsign, ship_id, sector_id, score, kills, rank, country
+             FROM leaderboard
+             ORDER BY score DESC
+             LIMIT 15`
+          ).all(),
+          env.DB.prepare(
+            `SELECT event_type, ship_id, sector_id, score, country, created_at
+             FROM events
+             ORDER BY id DESC
+             LIMIT 15`
+          ).all()
+        ]);
+
+        return json({
+          ok: true,
+          summary: {
+            uniqueVisitors: visitStats?.uniqueVisitors || 0,
+            totalViews: visitStats?.totalViews || 0,
+            missionsStarted: eventStats?.missionsStarted || 0,
+            sectorsCleared: eventStats?.sectorsCleared || 0,
+            totalKills: eventStats?.totalKills || 0,
+            topScore: topScoreRow?.topScore || 0
+          },
+          ships: shipsRes.results || [],
+          countries: countriesRes.results || [],
+          devices: devicesRes.results || [],
+          sectors: sectorsRes.results || [],
+          leaderboard: lbRes.results || [],
+          recentEvents: recentRes.results || []
+        });
+      } catch (err) {
+        return json({ ok: false, error: 'Failed to load analytics' }, 500);
+      }
+    }
+
+    // 6. Serve static game files from dist/ via Cloudflare Assets binding
+    return env.ASSETS.fetch(request);
+  }
+};
