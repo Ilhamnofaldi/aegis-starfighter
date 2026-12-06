@@ -361,6 +361,19 @@ export class GameEngine {
     this._tryActivateUltimate();
   }
 
+  triggerRocketFromUI() {
+    if (this.mode !== 'playing') return;
+    this._tryFireRocket();
+  }
+
+  _tryFireRocket() {
+    const fired = this.weapons.fireHeavyRocket(this.playerPos, this.permanentDamageMult);
+    if (fired) {
+      this._emitHud(true);
+    }
+    return fired;
+  }
+
   _tryActivateUltimate() {
     if (this.ultCharge < 100 || this.weapons.ultActive) return false;
     this.ultCharge = 0;
@@ -639,9 +652,12 @@ export class GameEngine {
       }
     }
 
-    // 2. Ultimate Activation
+    // 2. Ultimate & Heavy Rocket Activation
     if (this.input.consumeUltimate()) {
       this._tryActivateUltimate();
+    }
+    if (this.input.consumeRocket()) {
+      this._tryFireRocket();
     }
 
     // Passive slight ult trickle
@@ -835,18 +851,32 @@ export class GameEngine {
     }
   }
 
+  _rollDamage(damage, hitKind) {
+    const baseCrit = this.shipDef.id === 'viper' ? 0.22 : this.shipDef.id === 'sovereign' ? 0.2 : 0.16;
+    const kindBonus =
+      hitKind === 'rail'
+        ? 0.28
+        : hitKind === 'tesla' || hitKind === 'cluster_bomb' || hitKind === 'heavy_rocket'
+          ? 0.24
+          : 0;
+    const isCrit = hitKind !== 'ult' && hitKind !== 'collision' && Math.random() < baseCrit + kindBonus;
+    return { isCrit, finalDamage: isCrit ? Math.round(damage * 1.75) : Math.round(damage) };
+  }
+
   _applyDamageToEnemy(enemy, damage, hitKind = 'bolt', impactWorldPos = null) {
     if (enemy.dead) return;
 
-    // Critical Hit calculation (higher chance on Railguns, Tesla & Viper/Sovereign!)
-    const baseCrit = this.shipDef.id === 'viper' ? 0.22 : this.shipDef.id === 'sovereign' ? 0.2 : 0.16;
-    const kindBonus = hitKind === 'rail' ? 0.28 : hitKind === 'tesla' || hitKind === 'cluster_bomb' ? 0.22 : 0;
-    const isCrit = hitKind !== 'ult' && hitKind !== 'collision' && Math.random() < baseCrit + kindBonus;
-    const finalDamage = isCrit ? Math.round(damage * 1.75) : Math.round(damage);
+    const { isCrit, finalDamage } = this._rollDamage(damage, hitKind);
 
-    // Floating Damage Numbers for Crits, Railguns, Missiles, Bombs, Tesla, or Boss hits
+    // Floating Damage Numbers for Crits, Railguns, Missiles, Bombs, Heavy Rockets, Tesla, or Boss hits
     if (hitKind !== 'collision' && finalDamage > 0) {
-      const showSpecial = isCrit || hitKind === 'rail' || hitKind === 'missile' || hitKind === 'cluster_bomb' || hitKind === 'tesla';
+      const showSpecial =
+        isCrit ||
+        hitKind === 'rail' ||
+        hitKind === 'missile' ||
+        hitKind === 'cluster_bomb' ||
+        hitKind === 'tesla' ||
+        hitKind === 'heavy_rocket';
       if (showSpecial || (enemy.isBoss && this.dmgTextTimer <= 0)) {
         if (!showSpecial) this.dmgTextTimer = 0.11;
         if (isCrit) this.sound.playCrit();
@@ -929,12 +959,9 @@ export class GameEngine {
   _applyDamageToTurret(turret, damage, hitKind = 'bolt', impactWorldPos = null) {
     if (!turret || turret.dead) return;
 
-    const baseCrit = this.shipDef.id === 'viper' ? 0.22 : this.shipDef.id === 'sovereign' ? 0.2 : 0.16;
-    const kindBonus = hitKind === 'rail' ? 0.28 : hitKind === 'tesla' || hitKind === 'cluster_bomb' ? 0.22 : 0;
-    const isCrit = hitKind !== 'ult' && hitKind !== 'collision' && Math.random() < baseCrit + kindBonus;
-    const finalDamage = isCrit ? Math.round(damage * 1.75) : Math.round(damage);
+    const { isCrit, finalDamage } = this._rollDamage(damage, hitKind);
 
-    if (finalDamage > 0 && (isCrit || this.dmgTextTimer <= 0 || hitKind === 'rail' || hitKind === 'missile')) {
+    if (finalDamage > 0 && (isCrit || this.dmgTextTimer <= 0 || hitKind === 'rail' || hitKind === 'missile' || hitKind === 'heavy_rocket')) {
       if (!isCrit) this.dmgTextTimer = 0.1;
       if (isCrit) this.sound.playCrit();
       const pos3D = impactWorldPos || turret.worldPos;
@@ -985,6 +1012,53 @@ export class GameEngine {
     });
   }
 
+  _detonateHeavyRocket(bullet, impactPos, directHitId = null) {
+    const sr = bullet.splashRadius || 13.5;
+    const sr2 = sr * sr;
+
+    this.vfx.spawnExplosion(impactPos, 0xff5a1f, 3.6);
+    this.vfx.spawnShockwave(impactPos, 0xffaa2b, sr * 1.05);
+    this.vfx.spawnShockwave(impactPos, 0xffffff, sr * 0.58);
+    this.vfx.addShake(1.15);
+    this.sound.playRocketDetonation();
+    this.weapons.spawnRocketShrapnel(impactPos, bullet.damage);
+
+    for (let k = this.enemies.enemies.length - 1; k >= 0; k--) {
+      const other = this.enemies.enemies[k];
+      if (!other || other.dead || other.id === directHitId) continue;
+      const odx = other.mesh.position.x - impactPos.x;
+      const odz = other.mesh.position.z - impactPos.z;
+      const hitR = sr + other.radius * 0.6;
+      if (odx * odx + odz * odz <= hitR * hitR) {
+        this._applyDamageToEnemy(other, bullet.damage * 0.78, 'heavy_rocket');
+      }
+    }
+
+    const turrets = this.enemies.boss?.turrets;
+    if (turrets && turrets.length > 0) {
+      for (const t of turrets) {
+        if (t.dead || t.id === directHitId) continue;
+        const tdx = t.worldPos.x - impactPos.x;
+        const tdz = t.worldPos.z - impactPos.z;
+        const hitR = sr + t.radius;
+        if (tdx * tdx + tdz * tdz <= hitR * hitR) {
+          this._applyDamageToTurret(t, bullet.damage * 0.85, 'heavy_rocket');
+        }
+      }
+    }
+
+    // Vaporize incoming enemy bullets caught inside the thermobaric blast!
+    for (let ebIdx = this.enemies.enemyBullets.length - 1; ebIdx >= 0; ebIdx--) {
+      const eb = this.enemies.enemyBullets[ebIdx];
+      const bdx = eb.mesh.position.x - impactPos.x;
+      const bdz = eb.mesh.position.z - impactPos.z;
+      if (bdx * bdx + bdz * bdz <= sr2) {
+        this.vfx.spawnHitSparks(eb.mesh.position, 0xffb347);
+        this.enemies.removeBulletAt(ebIdx);
+      }
+    }
+  }
+
   _handleCollisions() {
     const activeBoss = this.enemies.boss;
     const bossTurrets = activeBoss && activeBoss.turrets ? activeBoss.turrets : null;
@@ -1009,7 +1083,9 @@ export class GameEngine {
             this.sound.playHit(this.combo);
             this._applyDamageToTurret(t, b.damage, b.kind, impactPos);
 
-            if (b.splashRadius > 0) {
+            if (b.kind === 'heavy_rocket') {
+              this._detonateHeavyRocket(b, impactPos, t.id);
+            } else if (b.splashRadius > 0) {
               this.vfx.spawnShockwave(impactPos, 0xff9a2e, b.splashRadius * 0.85);
             }
             if (!b.piercing) {
@@ -1048,8 +1124,10 @@ export class GameEngine {
           this.sound.playHit(this.combo);
           this._applyDamageToEnemy(e, b.damage, b.kind, impactPos);
 
-          // AoE splash blast for Homing Missiles & Nova Cluster Bombs!
-          if (b.splashRadius > 0) {
+          // AoE splash blast for Heavy Rocket, Homing Missiles & Nova Cluster Bombs!
+          if (b.kind === 'heavy_rocket') {
+            this._detonateHeavyRocket(b, impactPos, e.id);
+          } else if (b.splashRadius > 0) {
             const sr2 = b.splashRadius * b.splashRadius;
             this.vfx.spawnShockwave(impactPos, sparkCol, b.splashRadius * 0.85);
             if (b.kind === 'cluster_bomb') {
@@ -1072,6 +1150,11 @@ export class GameEngine {
             break;
           }
         }
+      }
+
+      if (!removeBullet && b.kind === 'heavy_rocket' && b.mesh.position.z <= b.autoDetonateZ) {
+        this._detonateHeavyRocket(b, b.mesh.position.clone(), null);
+        removeBullet = true;
       }
 
       if (removeBullet) {
@@ -1305,6 +1388,9 @@ export class GameEngine {
       ultCharge: Math.floor(this.ultCharge),
       ultActive: this.weapons.ultActive,
       ultName: this.shipDef.ultimate.shortName,
+      rocketCooldown: this.weapons.rocketCooldown,
+      rocketMaxCooldown: this.weapons.rocketMaxCooldown,
+      rocketReady: this.weapons.rocketCooldown <= 0,
       score: this.score,
       combo: this.combo,
       weaponTier: this.weapons.currentTier,

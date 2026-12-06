@@ -69,6 +69,7 @@
               <div class="ctrl-item"><kbd>WASD</kbd> / <kbd>↑↓←→</kbd> Move</div>
               <div class="ctrl-item"><kbd>SPACE</kbd> / <kbd>LMB</kbd> Fire</div>
               <div class="ctrl-item"><kbd>E</kbd> / <kbd>SHIFT</kbd> Ultimate</div>
+              <div class="ctrl-item"><kbd>R</kbd> / <kbd>F</kbd> Heavy Rocket</div>
               <div class="ctrl-item"><kbd>ESC</kbd> Pause</div>
             </div>
           </div>
@@ -261,16 +262,29 @@
             <div id="hud-weapon-desc" class="weapon-desc">Collect Power Cores &amp; Weapon Crates</div>
           </div>
 
-          <button id="btn-hud-ult" class="hud-ult-btn" title="Press E, Shift, or Right-Click">
-            <div class="ult-top">
-              <span id="hud-ult-name">NOVA BARRAGE</span>
-              <span id="hud-ult-pct">25%</span>
-            </div>
-            <div class="bar-track ult-track">
-              <div id="hud-ult-fill" class="bar-fill ult"></div>
-            </div>
-            <div id="hud-ult-hint" class="ult-hint">CHARGING... [E / SHIFT]</div>
-          </button>
+          <div class="hud-action-stack">
+            <button id="btn-hud-rocket" class="hud-rocket-btn ready" title="Press R, F, or Middle-Click">
+              <div class="rocket-top">
+                <span>NOVA ROCKET</span>
+                <span id="hud-rocket-pct">READY</span>
+              </div>
+              <div class="bar-track rocket-track">
+                <div id="hud-rocket-fill" class="bar-fill rocket"></div>
+              </div>
+              <div id="hud-rocket-hint" class="rocket-hint">PRESS [R / F] TO BLAST!</div>
+            </button>
+
+            <button id="btn-hud-ult" class="hud-ult-btn" title="Press E, Shift, or Right-Click">
+              <div class="ult-top">
+                <span id="hud-ult-name">NOVA BARRAGE</span>
+                <span id="hud-ult-pct">25%</span>
+              </div>
+              <div class="bar-track ult-track">
+                <div id="hud-ult-fill" class="bar-fill ult"></div>
+              </div>
+              <div id="hud-ult-hint" class="ult-hint">CHARGING... [E / SHIFT]</div>
+            </button>
+          </div>
         </div>
       </section>
 

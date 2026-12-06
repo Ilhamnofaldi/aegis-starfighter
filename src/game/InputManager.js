@@ -4,6 +4,7 @@ export class InputManager {
     this.keys = new Set();
     this.mouseFire = false;
     this.ultimateRequested = false;
+    this.rocketRequested = false;
     this.pauseCallback = null;
 
     // Optional pointer/touch dragging support
@@ -24,6 +25,9 @@ export class InputManager {
       if (code === 'KeyE' || code === 'ShiftLeft' || code === 'ShiftRight' || code === 'KeyQ' || code === 'KeyX') {
         this.ultimateRequested = true;
       }
+      if ((code === 'KeyR' || code === 'KeyF') && !e.repeat) {
+        this.rocketRequested = true;
+      }
       if ((code === 'Escape' || code === 'KeyP') && !e.repeat) {
         if (this.pauseCallback) this.pauseCallback();
       }
@@ -37,6 +41,9 @@ export class InputManager {
       if (e.target !== this.domElement) return;
       if (e.button === 0) {
         this.mouseFire = true;
+      } else if (e.button === 1) {
+        e.preventDefault();
+        this.rocketRequested = true;
       } else if (e.button === 2) {
         this.ultimateRequested = true;
       }
@@ -147,6 +154,14 @@ export class InputManager {
       this.keys.has('KeyJ') ||
       this.keys.has('KeyZ')
     );
+  }
+
+  consumeRocket() {
+    if (this.rocketRequested) {
+      this.rocketRequested = false;
+      return true;
+    }
+    return false;
   }
 
   consumeUltimate() {

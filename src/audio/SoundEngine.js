@@ -256,6 +256,73 @@ export class SoundEngine {
   }
 
   /**
+   * Deep heavy thruster ignition + pressurized tube launch for Heavy Nova Rocket!
+   */
+  playRocketLaunch() {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const now = this.ctx.currentTime;
+    this._playNoiseBurst(0.45, 'bandpass', 320, 1800, 0.36);
+
+    const thump = this.ctx.createOscillator();
+    const tg = this.ctx.createGain();
+    thump.type = 'triangle';
+    thump.frequency.setValueAtTime(175, now);
+    thump.frequency.exponentialRampToValueAtTime(48, now + 0.28);
+    tg.gain.setValueAtTime(0.26, now);
+    tg.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+    thump.connect(tg);
+    tg.connect(this.sfxGain);
+    thump.start(now);
+    thump.stop(now + 0.31);
+
+    const roar = this.ctx.createOscillator();
+    const rg = this.ctx.createGain();
+    roar.type = 'sawtooth';
+    roar.frequency.setValueAtTime(110, now);
+    roar.frequency.exponentialRampToValueAtTime(420, now + 0.25);
+    rg.gain.setValueAtTime(0.11, now);
+    rg.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+    roar.connect(rg);
+    rg.connect(this.sfxGain);
+    roar.start(now);
+    roar.stop(now + 0.34);
+  }
+
+  /**
+   * Massive thermobaric sub-bass detonation boom!
+   */
+  playRocketDetonation() {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const now = this.ctx.currentTime;
+
+    this._playNoiseBurst(0.85, 'lowpass', 1150, 140, 0.52);
+
+    const sub = this.ctx.createOscillator();
+    const sg = this.ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(125, now);
+    sub.frequency.exponentialRampToValueAtTime(24, now + 0.65);
+    sg.gain.setValueAtTime(0.42, now);
+    sg.gain.exponentialRampToValueAtTime(0.001, now + 0.68);
+    sub.connect(sg);
+    sg.connect(this.sfxGain);
+    sub.start(now);
+    sub.stop(now + 0.7);
+
+    const crack = this.ctx.createOscillator();
+    const cg = this.ctx.createGain();
+    crack.type = 'sawtooth';
+    crack.frequency.setValueAtTime(340, now);
+    crack.frequency.exponentialRampToValueAtTime(42, now + 0.36);
+    cg.gain.setValueAtTime(0.22, now);
+    cg.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+    crack.connect(cg);
+    cg.connect(this.sfxGain);
+    crack.start(now);
+    crack.stop(now + 0.4);
+  }
+
+  /**
    * Electromagnetic hyper-snap crack for Piercing Railgun Lance!
    */
   playRailgun() {

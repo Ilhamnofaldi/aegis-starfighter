@@ -19,6 +19,8 @@ export class WeaponSystem {
     this.bombTimer = 0;
     this.droneFireTimer = 0;
     this.overdriveTimer = 0;
+    this.rocketCooldown = 0;
+    this.rocketMaxCooldown = 8.5;
     this.bonusMissiles = 0; // Permanent in-run bonus missiles from Orange Missile Pod drops!
 
     this.weaponXp = 0;
@@ -43,6 +45,17 @@ export class WeaponSystem {
     this.railGeo.rotateX(Math.PI / 2);
 
     this.bombGeo = new THREE.IcosahedronGeometry(0.46, 0);
+
+    // Heavy Thermobaric Rocket shared geometries
+    this.rocketBodyGeo = new THREE.CylinderGeometry(0.24, 0.28, 1.35, 8);
+    this.rocketBodyGeo.rotateX(Math.PI / 2);
+    this.rocketConeGeo = new THREE.ConeGeometry(0.28, 0.85, 8);
+    this.rocketConeGeo.rotateX(-Math.PI / 2);
+    this.rocketFinGeo = new THREE.BoxGeometry(0.92, 0.06, 0.42);
+    this.rocketCoreGeo = new THREE.CylinderGeometry(0.27, 0.27, 0.24, 8);
+    this.rocketCoreGeo.rotateX(Math.PI / 2);
+    this.rocketPlumeGeo = new THREE.ConeGeometry(0.25, 1.35, 8);
+    this.rocketPlumeGeo.rotateX(Math.PI / 2);
   }
 
   reset(shipDef, startingXp = 0) {
@@ -60,6 +73,7 @@ export class WeaponSystem {
     this.bombTimer = 0.9;
     this.droneFireTimer = 0.3;
     this.overdriveTimer = 0;
+    this.rocketCooldown = 0;
     this.bonusMissiles = 0;
     this.ultActive = false;
     this.ultTimer = 0;
@@ -127,6 +141,83 @@ export class WeaponSystem {
   triggerTeslaStorm(playerPos, enemies, permanentDamageMult = 1.0) {
     const dmg = 58 * this.shipDef.stats.damage * this.currentTier.damageMult * permanentDamageMult;
     return this._fireChainTesla(playerPos, enemies, 6, dmg);
+  }
+
+  /**
+   * Active Heavy Nova Rocket: Fires a slow-reloading thermobaric warhead that creates a huge AoE blast!
+   */
+  fireHeavyRocket(playerPos, permanentDamageMult = 1.0) {
+    if (!this.shipDef || this.rocketCooldown > 0) return false;
+    this.rocketCooldown = this.rocketMaxCooldown;
+
+    const grp = new THREE.Group();
+    const hull = new THREE.Mesh(this.rocketBodyGeo, new THREE.MeshBasicMaterial({ color: 0x3b485e }));
+    const nose = new THREE.Mesh(this.rocketConeGeo, new THREE.MeshBasicMaterial({ color: 0xff3b1f }));
+    nose.position.z = -1.05;
+    const band = new THREE.Mesh(this.rocketCoreGeo, new THREE.MeshBasicMaterial({ color: 0xffcc33 }));
+    band.position.z = -0.32;
+
+    const finMat = new THREE.MeshBasicMaterial({ color: 0xff7b24 });
+    const finH = new THREE.Mesh(this.rocketFinGeo, finMat);
+    finH.position.z = 0.45;
+    const finV = new THREE.Mesh(this.rocketFinGeo, finMat);
+    finV.rotation.z = Math.PI / 2;
+    finV.position.z = 0.45;
+
+    const plume = new THREE.Mesh(
+      this.rocketPlumeGeo,
+      new THREE.MeshBasicMaterial({
+        color: 0xff922b,
+        transparent: true,
+        opacity: 0.9,
+        blending: THREE.AdditiveBlending
+      })
+    );
+    plume.position.z = 1.3;
+
+    grp.add(hull, nose, band, finH, finV, plume);
+    grp.position.set(playerPos.x, 0.1, playerPos.z - 2.0);
+    grp.userData.plume = plume;
+    this.scene.add(grp);
+
+    const dmg = 285 * this.shipDef.stats.damage * this.currentTier.damageMult * permanentDamageMult;
+
+    this.bullets.push({
+      mesh: grp,
+      vx: 0,
+      vz: -34,
+      damage: dmg,
+      radius: 1.35,
+      piercing: false,
+      hitIds: new Set(),
+      kind: 'heavy_rocket',
+      splashRadius: 13.5,
+      autoDetonateZ: -34,
+      trailTimer: 0,
+      life: 2.2
+    });
+
+    this.sound.playRocketLaunch();
+    this.vfx.spawnShockwave(playerPos, 0xff7b24, 5.2);
+    this.vfx.spawnHitSparks(new THREE.Vector3(playerPos.x, 0, playerPos.z - 1.5), 0xffb347);
+    this.vfx.addShake(0.28);
+    return true;
+  }
+
+  spawnRocketShrapnel(origin, baseDamage) {
+    for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * Math.PI * 2 + 0.15;
+      const spd = 44;
+      this._spawnBullet(
+        new THREE.Vector3(origin.x, 0, origin.z),
+        Math.sin(ang) * spd,
+        Math.cos(ang) * spd,
+        baseDamage * 0.24,
+        0xffa73b,
+        'bolt',
+        false
+      );
+    }
   }
 
   activateUltimate(playerPos, enemies) {
@@ -450,6 +541,9 @@ export class WeaponSystem {
     const tier = this.currentTier;
     const overdriveMult = this.overdriveTimer > 0 ? 1.55 : 1.0;
     if (this.overdriveTimer > 0) this.overdriveTimer = Math.max(0, this.overdriveTimer - dt);
+    if (this.rocketCooldown > 0) {
+      this.rocketCooldown = Math.max(0, this.rocketCooldown - dt * (this.overdriveTimer > 0 ? 1.65 : 1.0));
+    }
 
     this._syncDrones(playerPos, elapsed);
 
@@ -704,6 +798,21 @@ export class WeaponSystem {
       } else if (b.kind === 'cluster_bomb') {
         b.mesh.rotation.y += dt * 4.5;
         b.mesh.rotation.x += dt * 3.0;
+      } else if (b.kind === 'heavy_rocket') {
+        b.vz = Math.max(-48, b.vz - dt * 26);
+        b.mesh.rotation.z += dt * 7.5;
+        if (b.mesh.userData.plume) {
+          const pScale = 0.85 + Math.sin(elapsed * 45) * 0.25;
+          b.mesh.userData.plume.scale.set(pScale, pScale, 1 + Math.random() * 0.35);
+        }
+        b.trailTimer -= dt;
+        if (b.trailTimer <= 0) {
+          b.trailTimer = 0.032;
+          this.vfx.spawnHitSparks(
+            new THREE.Vector3(b.mesh.position.x, 0, b.mesh.position.z + 1.3),
+            Math.random() < 0.5 ? 0xff7b24 : 0xffd04d
+          );
+        }
       }
 
       b.mesh.position.x += b.vx * dt;

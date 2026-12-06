@@ -61,38 +61,27 @@ export class UIManager {
       }
     });
 
-    // HUD — instant touchstart/pointerdown response so mobile multi-touch (steering + tapping Ult/Pause) ALWAYS works!
-    const pauseBtn = document.getElementById('btn-hud-pause');
-    const ultBtn = document.getElementById('btn-hud-ult');
-
-    let lastUltTap = 0;
-    const fireUlt = (e) => {
-      if (e) {
-        e.preventDefault();
-        e.stopPropagation();
-      }
-      const now = performance.now();
-      if (now - lastUltTap < 180) return;
-      lastUltTap = now;
-      this.handlers.onTriggerUlt();
+    // HUD — instant touchstart/pointerdown response so mobile multi-touch (steering + tapping Rocket/Ult/Pause) ALWAYS works!
+    const bindInstantHudTap = (btn, debounceMs, cb, bindPointerDown = true) => {
+      let lastTap = 0;
+      const trigger = (e) => {
+        if (e) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+        const now = performance.now();
+        if (now - lastTap < debounceMs) return;
+        lastTap = now;
+        cb();
+      };
+      btn.addEventListener('touchstart', trigger, { passive: false });
+      if (bindPointerDown) btn.addEventListener('pointerdown', trigger);
+      btn.addEventListener('click', trigger);
     };
-    ultBtn.addEventListener('touchstart', fireUlt, { passive: false });
-    ultBtn.addEventListener('pointerdown', fireUlt);
-    ultBtn.addEventListener('click', fireUlt);
 
-    let lastPauseTap = 0;
-    const togglePause = (e) => {
-      if (e) {
-        e.preventDefault();
-        e.stopPropagation();
-      }
-      const now = performance.now();
-      if (now - lastPauseTap < 220) return;
-      lastPauseTap = now;
-      this.handlers.onPauseToggle();
-    };
-    pauseBtn.addEventListener('touchstart', togglePause, { passive: false });
-    pauseBtn.addEventListener('click', togglePause);
+    bindInstantHudTap(document.getElementById('btn-hud-rocket'), 180, () => this.handlers.onTriggerRocket());
+    bindInstantHudTap(document.getElementById('btn-hud-ult'), 180, () => this.handlers.onTriggerUlt());
+    bindInstantHudTap(document.getElementById('btn-hud-pause'), 220, () => this.handlers.onPauseToggle(), false);
 
     // Pause
     document.getElementById('btn-pause-resume').addEventListener('click', () => this.handlers.onResume());
@@ -395,6 +384,24 @@ export class UIManager {
       chip.classList.toggle('on', activeMods.has(mod));
     });
 
+    // Heavy Nova Rocket gauge HUD
+    const rocketBtn = document.getElementById('btn-hud-rocket');
+    const isTouch = window.matchMedia('(max-width: 820px)').matches || 'ontouchstart' in window;
+    if (rocketBtn) {
+      const maxCd = Math.max(0.1, data.rocketMaxCooldown || 8.5);
+      const cd = Math.max(0, data.rocketCooldown || 0);
+      const rocketReady = cd <= 0;
+      const chargePct = rocketReady ? 100 : Math.min(99, Math.max(0, ((maxCd - cd) / maxCd) * 100));
+      document.getElementById('hud-rocket-pct').textContent = rocketReady ? 'READY' : `${cd.toFixed(1)}s`;
+      document.getElementById('hud-rocket-fill').style.width = `${chargePct}%`;
+      rocketBtn.classList.toggle('ready', rocketReady);
+      document.getElementById('hud-rocket-hint').textContent = rocketReady
+        ? isTouch
+          ? '🚀 TAP TO BLAST!'
+          : 'READY! PRESS [R / F]'
+        : 'RELOADING WARHEAD...';
+    }
+
     // Ultimate gauge HUD
     const ultBtn = document.getElementById('btn-hud-ult');
     document.getElementById('hud-ult-name').textContent = data.ultName;
@@ -402,7 +409,6 @@ export class UIManager {
     document.getElementById('hud-ult-fill').style.width = `${data.ultActive ? 100 : data.ultCharge}%`;
     const ready = data.ultCharge >= 100 && !data.ultActive;
     ultBtn.classList.toggle('ready', ready || data.ultActive);
-    const isTouch = window.matchMedia('(max-width: 820px)').matches || 'ontouchstart' in window;
     document.getElementById('hud-ult-hint').textContent = data.ultActive
       ? 'HYPER WEAPON ENGAGED!'
       : ready

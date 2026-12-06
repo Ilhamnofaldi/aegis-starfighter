@@ -135,6 +135,10 @@ const ui = new UIManager({
     engine.triggerUltimateFromUI();
   },
 
+  onTriggerRocket() {
+    engine.triggerRocketFromUI();
+  },
+
   getSettings() {
     return saveData.settings;
   },
