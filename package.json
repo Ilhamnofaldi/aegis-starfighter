@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "build": "node scripts/build.mjs",
+    "deploy": "node scripts/build.mjs && npx wrangler deploy",
     "preview": "node scripts/dev.mjs"
   },
   "dependencies": {

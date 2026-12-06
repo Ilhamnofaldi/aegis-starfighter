@@ -1,0 +1,54 @@
+---
+description: Always-on project context, architecture, gotchas, and deployment guide for AEGIS STARFIGHTER 3D.
+---
+
+# AEGIS STARFIGHTER 3D — Project Memory & Engineering Guide
+
+## 1. Project Identity & Live Infrastructure
+- **Game:** `AEGIS STARFIGHTER 3D` — Browser-based 3D deep-space tactical combat shooter (Desktop + Mobile Portrait).
+- **Live Game URL:** `https://aegis-starfigter.ext-ompe.workers.dev`
+- **Live Analytics Dashboard:** `https://aegis-starfigter.ext-ompe.workers.dev/stats`
+- **GitHub Repository:** `https://github.com/cikinodapz/aegis-starfighter` (note: Cloudflare Worker & D1 names retain `aegis-starfigter`)
+- **Cloudflare Worker Name:** `aegis-starfigter` (configured in `wrangler.jsonc`)
+- **Cloudflare D1 Database:** `aegis-starfigter-db` (ID: `876e1d9b-0dfd-4b12-b98a-d5ea8afae462`, binding: `env.DB`)
+
+## 2. User Preferences (Always Respect)
+- **Language / Tone:** Communicate casually and clearly in Indonesian when talking to the user; keep in-game UI/copy crisp English sci-fi.
+- **No manual score-submission forms / popups:** Analytics must remain **100% automatic & silent** (`Telemetry.track()` -> `/api/track` -> D1 -> `/stats`). Do NOT re-add manual callsign input or leaderboard submission forms unless explicitly asked.
+- **Full Desktop & Mobile Support:** Every new UI screen, HUD card, or control MUST be responsive for narrow portrait phones (`max-width: 820px`) without covering the 3D playfield or colliding with top/bottom HUD elements.
+- **2 Unlocked Ships Matching Concept Art:**
+  - `valkyrie` (**AEGIS VALKYRIE MK-I**, `public/assets/ship_valkyrie.jpg`) — Heavy Assault Striker, Ultimate: `NOVA ORBITAL BARRAGE`.
+  - `viper` (**PHANTOM VIPER-X**, `public/assets/ship_viper.jpg`) — Stealth Ion Interceptor, Ultimate: `ION TEMPEST OVERDRIVE`.
+  - `sovereign_locked` stays as a locked teaser slot unless the user asks to unlock/build a 3rd ship.
+
+## 3. Build, Dev & Deploy Workflow (CRITICAL!)
+- **Why `esbuild` instead of Vite:** The local directory name (`Game#1`) contains `#`, which breaks Vite HTML module resolution. **ALWAYS** use the custom esbuild scripts:
+  - `npm run dev` → runs `scripts/dev.mjs` (watches `src/` and serves `dist/` on `http://localhost:5173`).
+  - `npm run build` → runs `scripts/build.mjs` (outputs `dist/bundle.js`, `dist/bundle.css`, `dist/index.html`, `dist/assets/`).
+  - `npm run deploy` → builds `dist/` and runs `npx wrangler deploy`.
+- **If `schema.sql` is modified:** Run `npx wrangler d1 execute aegis-starfigter-db --remote --file=schema.sql` before deploying.
+- **End-of-task checklist for feature updates:** `npm run build` → verify in headless Chrome (no JS errors, check mobile if UI changed) → `npx wrangler deploy` → `git add . && git commit ... && git push origin main`.
+
+## 4. Codebase Architecture
+- `index.html`: Shell, Open Graph meta tags, Title Preview, Hangar, 10-Sector Map, Settings, HUD, Pause, Result modals.
+- `src/main.js`: Bootstraps `Storage`, `SoundEngine`, `GameEngine`, `UIManager`, and silent `Telemetry`. Supports `?ship=viper|valkyrie` query param for previewing.
+- `src/worker.js`: Cloudflare Worker handling `/stats` (live analytics HTML dashboard), `POST /api/track`, `GET /api/analytics`, and `env.ASSETS.fetch(request)`.
+- `src/data/`:
+  - `ships.js`: Ship stats, colors, weapon styles, and Ultimates.
+  - `levels.js`: 10 escalating sectors (`Orbital Outpost` → `Omega Citadel`), themes, wave formations, and 10 Sector Boss configs.
+  - `upgrades.js`: 8-tier in-run weapon evolution (`MK-I` → `MK-VIII OMEGA ARSENAL`) + 5 permanent Hangar upgrades.
+- `src/game/`:
+  - `ShipBuilder.js`: Procedural 3D meshes (`buildValkyrieMesh`, `buildViperMesh`, `buildEnemyMesh`, `buildBossMesh` with 5 boss archetypes, `buildPickupMesh`, `buildAsteroidMesh`) + cached canvas brushed-armor textures.
+  - `WeaponSystem.js`: Primary spread, side cannons, AoE homing missiles, piercing railguns, 3D chain-lightning Tesla arcs, cluster shrapnel bombs, autonomous wing drones, and ship Ultimates.
+  - `EnemyManager.js`: 9 enemy types, wave formations, multi-phase Boss AI (Phase 2 Enraged <50% HP), and hit-flash handling.
+  - `VFXManager.js`: Scrolling starfield, nebula sprites, asteroids, explosion particles, shockwaves, Tesla 3D lightning lines, camera shake.
+  - `GameEngine.js`: Three.js loop (`preview` | `hangar` | `playing` | `paused` | `victory` | `gameover`), portrait FOV & touch offset, collisions, pickups (`weapon`, `missile_pod`, `tesla_coil`, `nova_bomb`, `shield`, `heal`, `ult`, `overdrive`).
+  - `InputManager.js`: Keyboard, mouse, and multi-touch (`activeTouchId` tracking).
+  - `Storage.js` & `Telemetry.js`: `localStorage` save state and beacon/fetch telemetry.
+- `src/audio/SoundEngine.js`: Zero-asset Web Audio API synth with `DynamicsCompressorNode`, layered SFX, combo-scaling kill chimes, and adaptive BGM (`menu` / `combat` / `boss`).
+- `src/ui/UIManager.js` & `src/styles/main.css`: UI rendering, instant touch HUD bindings, and desktop/tablet/mobile (`<= 820px`) responsive styles.
+
+## 5. Critical Engineering Gotchas (Do Not Re-introduce!)
+1. **Extrusion Z-Axis Convention (`ShipBuilder.js`):** `createExtrudedWing` MUST use `geo.rotateX(Math.PI / 2)` (positive `+90°`), so 2D `[x, z]` points map directly to world `(x, z)` where `-Z` is nose/forward and `+Z` is rear/thrusters. Use `createVerticalFin([z, y])` for vertical tail fins.
+2. **Boss Hit-Flash Bug (`EnemyManager.js`):** Never mutate `child.material.emissive.setHex(0xffffff)` directly without per-material original state caching. Always rely on `collectUniqueMaterials(mesh)` caching `_origEmissiveHex` and `_origEmissiveIntensity`.
+3. **Mobile Multi-Touch HUD (`InputManager.js` + `UIManager.js`):** Steering tracks a single `activeTouchId` on `#game-canvas`. Interactive HUD controls (`#btn-hud-ult`, `#btn-hud-pause`) MUST listen to `touchstart` + `pointerdown` with `e.stopPropagation()` and debounce, because browser `click` events can be swallowed while another finger is dragging on the canvas.

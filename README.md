@@ -156,8 +156,8 @@ Collect **Power Cores** and **Special Weapon Crates** (`Missile Pod`, `Tesla Coi
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/cikinodapz/aegis-starfigter.git
-cd aegis-starfigter
+git clone https://github.com/cikinodapz/aegis-starfighter.git
+cd aegis-starfighter
 
 # 2. Install dependencies
 npm install
