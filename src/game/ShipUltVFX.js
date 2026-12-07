@@ -26,6 +26,14 @@ const PALETTES = {
     accent: new THREE.Color(0xc26bff),
     ringA: new THREE.Color(0xff1e4d),
     ringB: new THREE.Color(0xb452ff)
+  },
+  arc_convergence: {
+    outer: new THREE.Color(0x0a4dff),
+    mid: new THREE.Color(0x00f0ff),
+    core: new THREE.Color(0xf0ffff),
+    accent: new THREE.Color(0x5c9eff),
+    ringA: new THREE.Color(0x00f4ff),
+    ringB: new THREE.Color(0x3b7bff)
   }
 };
 
@@ -464,6 +472,42 @@ export class ShipUltVFX {
       vortex.position.set(0, -0.22, -0.2);
       this.root.add(vortex);
       this.auraRings.push({ mesh: vortex, spin: 2.5 });
+    } else if (type === 'arc_convergence') {
+      // AETHER ARC-LANCE: Arc Phase Dome + Tri-Beam Hyper-Rail Convergence + Prong Halo
+      this.dome = createPhaseDome(type, pal, 3.1);
+      this.root.add(this.dome);
+
+      // Central Hyper-Rail Mega-Beam fired from the forward prong trench
+      const coreBeam = createVolumetricBeam(pal, 1.48, 68, 42.0, 4.0);
+      coreBeam.position.set(0, 0.06, -2.15);
+      this.root.add(coreBeam);
+      this.beams.push({ mesh: coreBeam, baseX: 0, sweepIdx: -1 });
+
+      const coreFlare = createMuzzleFlare(pal, 4.4);
+      coreFlare.position.set(0, 0.08, -2.15);
+      this.root.add(coreFlare);
+      this.muzzles.push({ mesh: coreFlare, baseX: 0, sweepIdx: -1 });
+
+      // Twin Outer Rail-Lance Beams pinned to the flank rail-cannons
+      [[-1.14, 0], [1.14, 2]].forEach(([offsetX, sweepIdx]) => {
+        const beam = createVolumetricBeam(pal, 0.62, 66, 46.0, 3.0);
+        beam.position.set(offsetX, -0.02, -2.75);
+        this.root.add(beam);
+        this.beams.push({ mesh: beam, baseX: offsetX, sweepIdx });
+
+        const flare = createMuzzleFlare(pal, 2.6);
+        flare.position.set(offsetX, 0.0, -2.75);
+        this.root.add(flare);
+        this.muzzles.push({ mesh: flare, baseX: offsetX, sweepIdx });
+      });
+
+      // Counter-rotating ship aura ring + forward prong convergence halo
+      const shipRing = createAuraRing(type, pal, 4.35);
+      shipRing.position.set(0, -0.22, -0.2);
+      const prongHalo = createAuraRing(type, pal, 1.85);
+      prongHalo.position.set(0, 0.04, -2.25);
+      this.root.add(shipRing, prongHalo);
+      this.auraRings.push({ mesh: shipRing, spin: 2.2 }, { mesh: prongHalo, spin: -4.5 });
     } else {
       // PHANTOM VIPER-X: Fresnel Stealth Phase Shield + Sweeping Twin Wing Ion Lances + Center Piercer
       this.dome = createPhaseDome(type, pal, 3.0);
@@ -547,7 +591,14 @@ export class ShipUltVFX {
     for (let i = 0; i < seeds.length; i++) {
       const sd = seeds[i];
       const u = (sd.phase + this.age * sd.speed * 1.35) % 1.0;
-      if (type === 'crimson_storm' && i % 3 === 0) {
+      if (type === 'arc_convergence' && i % 3 === 0) {
+        // 1/3 of Aether's sparks spiral tightly into the forward prong focal core
+        const r = THREE.MathUtils.lerp(3.4, 0.16, u);
+        const ang = sd.angle + this.age * 6.4 + u * 4.2;
+        positions[i * 3] = Math.cos(ang) * r;
+        positions[i * 3 + 1] = 0.04 + Math.sin(u * Math.PI) * 0.46;
+        positions[i * 3 + 2] = -2.25 + Math.sin(ang) * r * 0.55;
+      } else if (type === 'crimson_storm' && i % 3 === 0) {
         // 1/3 of Sovereign's sparks spiral inward around the Abyssal Dome
         const r = THREE.MathUtils.lerp(5.2, 1.1, u);
         const ang = sd.angle + this.age * 4.5 + u * 3.2;
@@ -556,8 +607,15 @@ export class ShipUltVFX {
         positions[i * 3 + 2] = Math.sin(ang) * r - 1.2;
       } else {
         // High-speed plasma sparks streaming along the beams
-        const spreadX = type === 'ion_tempest' ? 4.2 : type === 'crimson_storm' ? 2.4 : 1.7;
-        const baseOffset = type === 'nova_barrage' ? (i % 2 === 0 ? -0.74 : 0.74) : 0;
+        const spreadX =
+          type === 'ion_tempest' ? 4.2 : type === 'crimson_storm' ? 2.4 : type === 'arc_convergence' ? 0.9 : 1.7;
+        // 2/3 of Aether's sparks ride the three converging rail beams
+        const baseOffset =
+          type === 'arc_convergence'
+            ? [-1.14, 0, 1.14][i % 3]
+            : type === 'nova_barrage'
+              ? i % 2 === 0 ? -0.74 : 0.74
+              : 0;
         positions[i * 3] = baseOffset + sd.lane * spreadX * (0.35 + u * 0.75);
         positions[i * 3 + 1] = Math.sin(sd.angle + u * 6.0) * 0.65;
         positions[i * 3 + 2] = -2.8 - u * 54.0;

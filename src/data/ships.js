@@ -181,6 +181,52 @@ export const SHIPS = [
       cooldown: PHANTOM_COOLDOWN,
       type: 'phantom_overdrive'
     }
+  },
+  {
+    id: 'aether',
+    name: 'AETHER ARC-LANCE',
+    codename: 'AETHER',
+    class: 'Twin-Prong Arc-Rail Interceptor',
+    unlocked: true,
+    image: './assets/ship_aether.jpg',
+    tagline: 'Twin-lance cobalt interceptor wired with live cyan circuit-veins, dual outer rail-cannons, and an arc-bridged plasma core.',
+    stats: {
+      hp: 125,
+      shield: 100,
+      speed: 34,
+      damage: 1.2,
+      fireRate: 1.18,
+      ultChargeRate: 1.14
+    },
+    statBars: {
+      firepower: 97,
+      armor: 82,
+      speed: 92,
+      ultimate: 100
+    },
+    colors: {
+      hullPrimary: 0x2d4a7c,
+      hullSecondary: 0x5682bd,
+      hullDark: 0x0e1626,
+      accentGlow: 0x00f0ff,
+      navLight: 0x38b6ff,
+      engineFlame: 0x00e5ff,
+      bulletColor: 0x2cf2ff,
+      heavyColor: 0x5c9eff,
+      ultColor: 0x00f0ff
+    },
+    weaponStyle: {
+      primaryName: 'Twin Outer Rail-Cannons',
+      specialName: 'Prong Arc-Bridge & Synaptic Railguns',
+      projectileShape: 'lance'
+    },
+    ultimate: {
+      name: 'SYNAPSE RAIL CONVERGENCE',
+      shortName: 'ARC CONVERGENCE',
+      description: 'Overcharges the twin prong arc-reactor into a Tri-Beam Hyper-Rail Convergence, chains 6-target cyan synaptic lightning, fires piercing rail slugs & launches 8 cryo-arc missiles.',
+      duration: 5.4,
+      type: 'arc_convergence'
+    }
   }
 ];
 

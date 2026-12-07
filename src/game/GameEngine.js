@@ -273,7 +273,7 @@ export class GameEngine {
     }
     this.shipDef = getShipById(shipId);
     this.playerMesh = buildPlayerShipMesh(this.shipDef.id);
-    if (this.mode === 'hangar' && shipId === 'lumina') this.hangarOrbitAngle = 0.68;
+    if (this.mode === 'hangar' && (shipId === 'lumina' || shipId === 'aether')) this.hangarOrbitAngle = 0.62;
     this.playerMesh.position.copy(this.playerPos);
     this.scene.add(this.playerMesh);
 
@@ -655,7 +655,7 @@ export class GameEngine {
     this.previewFireTimer -= dt;
     if (this.previewFireTimer <= 0) {
       this.previewFireTimer = 2.1 + Math.random() * 1.5;
-      const offset = this.shipDef.id === 'viper' ? 1.25 : 0.72;
+      const offset = this.shipDef.id === 'aether' ? 1.14 : this.shipDef.id === 'viper' ? 1.25 : 0.72;
       [-offset, offset].forEach((ox) => {
         this.weapons._spawnBullet(
           new THREE.Vector3(this.playerPos.x + ox, this.playerPos.y, this.playerPos.z - 2.0),
@@ -682,7 +682,7 @@ export class GameEngine {
     // Frame the turntable itself, not the full canvas behind the side panels.
     const tanFov = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
     const aspect = (this.hangarViewWidth || window.innerWidth) / window.innerHeight;
-    const halfSpan = this.shipDef.id === 'lumina' ? 4.45 : 3.85;
+    const halfSpan = this.shipDef.id === 'lumina' ? 4.45 : this.shipDef.id === 'aether' ? 4.05 : 3.85;
     const distance = Math.max(8.2, halfSpan / (aspect * tanFov));
     this.camera.position.set(0, distance * 0.38, distance);
     this.camera.lookAt(0, 0.1, 0);
@@ -968,7 +968,7 @@ export class GameEngine {
   }
 
   _rollDamage(damage, hitKind) {
-    const baseCrit = this.shipDef.id === 'viper' ? 0.22 : this.shipDef.id === 'sovereign' ? 0.2 : 0.16;
+    const baseCrit = this.shipDef.id === 'aether' ? 0.23 : this.shipDef.id === 'viper' ? 0.22 : this.shipDef.id === 'sovereign' ? 0.2 : 0.16;
     const kindBonus =
       hitKind === 'rail'
         ? 0.28
