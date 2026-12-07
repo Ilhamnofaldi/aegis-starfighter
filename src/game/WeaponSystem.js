@@ -3,6 +3,7 @@ import { getWeaponTierForXp, WEAPON_TIERS } from '../data/upgrades.js';
 import { buildWingDroneMesh } from './ShipBuilder.js';
 import { PhantomOverdrive } from './PhantomOverdrive.js';
 import { PhantomVFX } from './PhantomVFX.js';
+import { ShipUltVFX } from './ShipUltVFX.js';
 
 export class WeaponSystem {
   constructor(scene, sound, vfx) {
@@ -13,6 +14,7 @@ export class WeaponSystem {
     this.bullets = [];
     this.drones = [];
     this.ultBeams = [];
+    this.shipUltVfx = null;
     this.phantomOverdrive = null;
     this.phantomEffect = null;
 
@@ -254,32 +256,15 @@ export class WeaponSystem {
     this.sound.playUltimate();
     this.vfx.addShake(1.3);
     this.vfx.spawnShockwave(playerPos, this.shipDef.colors.ultColor, 15);
+    this.shipUltVfx = new ShipUltVFX(
+      this.scene,
+      this.ultType,
+      this.shipDef.ultimate.duration,
+      playerPos,
+      quality
+    );
 
     if (this.ultType === 'nova_barrage') {
-      [-0.85, 0.85].forEach((offsetX) => {
-        const beamMat = new THREE.MeshBasicMaterial({
-          color: 0x38e8ff,
-          transparent: true,
-          opacity: 0.85,
-          blending: THREE.AdditiveBlending
-        });
-        const coreMat = new THREE.MeshBasicMaterial({
-          color: 0xffffff,
-          transparent: true,
-          opacity: 0.95
-        });
-        const outer = new THREE.Mesh(new THREE.CylinderGeometry(0.66, 0.78, 65, 12, 1, true), beamMat);
-        outer.rotation.x = Math.PI / 2;
-        const inner = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.3, 65, 10, 1, true), coreMat);
-        inner.rotation.x = Math.PI / 2;
-        const grp = new THREE.Group();
-        grp.add(outer);
-        grp.add(inner);
-        grp.userData.offsetX = offsetX;
-        this.scene.add(grp);
-        this.ultBeams.push(grp);
-      });
-
       for (let i = 0; i < 14; i++) {
         const spread = ((i / 13) - 0.5) * 4.0;
         this._spawnMissile(
@@ -290,58 +275,6 @@ export class WeaponSystem {
         );
       }
     } else if (this.ultType === 'crimson_storm') {
-      // CRIMSON SOVEREIGN: ABYSSAL STORM APOCALYPSE — Crimson Phase Dome + Colossal Blood-Violet Singularity Beam + Warheads!
-      const dome = new THREE.Mesh(
-        new THREE.SphereGeometry(2.9, 20, 14),
-        new THREE.MeshBasicMaterial({
-          color: 0xff2255,
-          transparent: true,
-          opacity: 0.3,
-          wireframe: true,
-          blending: THREE.AdditiveBlending
-        })
-      );
-      dome.userData.isDome = true;
-      this.scene.add(dome);
-      this.ultBeams.push(dome);
-
-      const outer = new THREE.Mesh(
-        new THREE.CylinderGeometry(1.15, 1.35, 65, 14, 1, true),
-        new THREE.MeshBasicMaterial({
-          color: 0xff1e4d,
-          transparent: true,
-          opacity: 0.78,
-          blending: THREE.AdditiveBlending
-        })
-      );
-      outer.rotation.x = Math.PI / 2;
-      const mid = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.68, 0.82, 65, 12, 1, true),
-        new THREE.MeshBasicMaterial({
-          color: 0xc26bff,
-          transparent: true,
-          opacity: 0.85,
-          blending: THREE.AdditiveBlending
-        })
-      );
-      mid.rotation.x = Math.PI / 2;
-      const core = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.28, 0.34, 65, 10, 1, true),
-        new THREE.MeshBasicMaterial({
-          color: 0xffffff,
-          transparent: true,
-          opacity: 0.96
-        })
-      );
-      core.rotation.x = Math.PI / 2;
-      const grp = new THREE.Group();
-      grp.add(outer);
-      grp.add(mid);
-      grp.add(core);
-      grp.userData.offsetX = 0;
-      this.scene.add(grp);
-      this.ultBeams.push(grp);
-
       for (let i = 0; i < 10; i++) {
         const spread = ((i / 9) - 0.5) * 4.4;
         this._spawnMissile(
@@ -351,35 +284,6 @@ export class WeaponSystem {
           enemies
         );
       }
-    } else {
-      const dome = new THREE.Mesh(
-        new THREE.SphereGeometry(2.8, 20, 14),
-        new THREE.MeshBasicMaterial({
-          color: 0x00f6ff,
-          transparent: true,
-          opacity: 0.26,
-          wireframe: true,
-          blending: THREE.AdditiveBlending
-        })
-      );
-      dome.userData.isDome = true;
-      this.scene.add(dome);
-      this.ultBeams.push(dome);
-
-      [-1.6, 0, 1.6].forEach((offsetX, idx) => {
-        const beamMat = new THREE.MeshBasicMaterial({
-          color: idx === 1 ? 0xffffff : 0x00f2ff,
-          transparent: true,
-          opacity: 0.84,
-          blending: THREE.AdditiveBlending
-        });
-        const mesh = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.58, 65, 10, 1, true), beamMat);
-        mesh.rotation.x = Math.PI / 2;
-        mesh.userData.offsetX = offsetX;
-        mesh.userData.sweepIndex = idx;
-        this.scene.add(mesh);
-        this.ultBeams.push(mesh);
-      });
     }
   }
 
@@ -738,21 +642,7 @@ export class WeaponSystem {
       this.ultTimer -= dt;
       this.ultTickTimer -= dt;
 
-      for (const b of this.ultBeams) {
-        if (b.userData.isDome) {
-          b.position.copy(playerPos);
-          b.rotation.y += dt * 3.5;
-          b.rotation.z += dt * 1.8;
-        } else {
-          const sweep =
-            this.ultType === 'ion_tempest'
-              ? Math.sin(elapsed * 7.5 + (b.userData.sweepIndex || 0) * 1.1) * 4.5
-              : 0;
-          b.position.set(playerPos.x + (b.userData.offsetX || 0) + sweep, 0, playerPos.z - 33.5);
-          const pulse = 0.85 + Math.sin(elapsed * 32) * 0.22;
-          b.scale.set(pulse, 1, pulse);
-        }
-      }
+      this.shipUltVfx?.update(dt, elapsed, playerPos);
 
       if (this.ultTickTimer <= 0) {
         this.ultTickTimer = 0.1;
@@ -908,6 +798,8 @@ export class WeaponSystem {
 
   clearUltBeams() {
     this.clearPhantom();
+    this.shipUltVfx?.dispose();
+    this.shipUltVfx = null;
     for (const b of this.ultBeams) {
       this.scene.remove(b);
     }
