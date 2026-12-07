@@ -3,6 +3,13 @@
   "name": "aegis-starfigter",
   "main": "src/worker.js",
   "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "routes": [
+    {
+      "pattern": "aegis.cikinodapz.dev",
+      "custom_domain": true
+    }
+  ],
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS"

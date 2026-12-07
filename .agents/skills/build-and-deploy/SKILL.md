@@ -33,7 +33,7 @@ description: >-
    ```powershell
    npx --yes wrangler deploy
    ```
-   Confirm live URL `https://aegis-starfigter.ext-ompe.workers.dev` and `/stats` return `200 OK`.
+   Confirm live URL `https://aegis.cikinodapz.dev` and `/stats` return `200 OK`.
 
 5. **Commit & Push to GitHub**
    ```powershell

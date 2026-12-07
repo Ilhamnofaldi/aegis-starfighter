@@ -4,21 +4,21 @@
 
 ### *Deep-Space 3D Tactical Starfighter Shooter — Playable Instantly in Your Browser*
 
-[![Play Live](https://img.shields.io/badge/▶_PLAY_LIVE_NOW-00E5FF?style=for-the-badge&logo=cloudflare&logoColor=050A16)](https://aegis-starfigter.ext-ompe.workers.dev)
+[![Play Live](https://img.shields.io/badge/▶_PLAY_LIVE_NOW-00E5FF?style=for-the-badge&logo=cloudflare&logoColor=050A16)](https://aegis.cikinodapz.dev)
 [![Three.js](https://img.shields.io/badge/Three.js-WebGL_3D-111827?style=for-the-badge&logo=threedotjs&logoColor=white)](https://threejs.org/)
 [![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers_+_D1-F38020?style=for-the-badge&logo=cloudflareworkers&logoColor=white)](https://workers.cloudflare.com/)
-[![Mobile Ready](https://img.shields.io/badge/Desktop_%26_Mobile-Responsive-22F295?style=for-the-badge&logo=googlechrome&logoColor=050A16)](https://aegis-starfigter.ext-ompe.workers.dev)
+[![Mobile Ready](https://img.shields.io/badge/Desktop_%26_Mobile-Responsive-22F295?style=for-the-badge&logo=googlechrome&logoColor=050A16)](https://aegis.cikinodapz.dev)
 
 <br />
 
-<a href="https://aegis-starfigter.ext-ompe.workers.dev">
+<a href="https://aegis.cikinodapz.dev">
   <img src="docs/media/gameplay_demo.gif" alt="AEGIS STARFIGHTER 3D Live Gameplay Demo" width="840" />
 </a>
 
 <p>
-  <strong>🌐 Play Online:</strong> <a href="https://aegis-starfigter.ext-ompe.workers.dev"><strong>aegis-starfigter.ext-ompe.workers.dev</strong></a>
+  <strong>🌐 Play Online:</strong> <a href="https://aegis.cikinodapz.dev"><strong>aegis.cikinodapz.dev</strong></a>
   &nbsp;&nbsp;•&nbsp;&nbsp;
-  <strong>📊 Live Telemetry:</strong> <a href="https://aegis-starfigter.ext-ompe.workers.dev/stats"><strong>/stats</strong></a>
+  <strong>📊 Live Telemetry:</strong> <a href="https://aegis.cikinodapz.dev/stats"><strong>/stats</strong></a>
 </p>
 
 </div>
@@ -44,7 +44,7 @@
 | **AEGIS VALKYRIE MK-I**<br/>*Heavy Assault Striker* | <img src="public/assets/ship_valkyrie.jpg" alt="Aegis Valkyrie MK-I" width="220" /> | • **Hull / Shield:** `140` / `75` &nbsp;• **Speed:** `28`<br/>• **Signature Build:** Twin forward armored fork-prongs, recessed blue intake gills, crimson nose sensors, wide stepped delta wings.<br/>• **Ultimate — `NOVA ORBITAL BARRAGE`:** Unleashes a massive Twin Hyper-Rail Beam + 14 homing plasma warheads while vaporizing enemy bullets. |
 | **PHANTOM VIPER-X**<br/>*Stealth Ion Interceptor* | <img src="public/assets/ship_viper.jpg" alt="Phantom Viper-X" width="220" /> | • **Hull / Shield:** `110` / `95` &nbsp;• **Speed:** `35` *(+28% Fire Rate)*<br/>• **Signature Build:** Brushed steel-blue & obsidian stealth needle fuselage, contoured outboard nacelles, quad plasma thrusters, protruding glowing cyan Plasma Lance Cannons.<br/>• **Ultimate — `ION TEMPEST OVERDRIVE`:** Grants Phase Invulnerability, sweeps triple piercing ion beams & chains Tesla arcs across the arena. |
 | **CRIMSON SOVEREIGN**<br/>*Abyssal Bio-Storm Ravager* | <img src="public/assets/ship_sovereign.jpg" alt="Crimson Sovereign" width="220" /> | • **Hull / Shield:** `130` / `85` &nbsp;• **Speed:** `32` *(+22% Damage)*<br/>• **Signature Build:** Biomechanical obsidian armor laced with glowing crimson lightning cracks, demon-jaw nose vents, crimson cyclops cockpit eye, towering V-tail fins, 4 underwing missiles, and swirling 3D violet bio-lightning tendrils.<br/>• **Ultimate — `ABYSSAL STORM APOCALYPSE`:** Engages Crimson Phase Shield, fires a colossal blood-violet Singularity Beam, chains 5-target lightning arcs nonstop & launches homing warheads. |
-| **[LUMINA VEIL GT](https://aegis-starfigter.ext-ompe.workers.dev/?ship=lumina)**<br/>*Prism Drive Roadster* | <img src="public/assets/ship_lumina.png" alt="Lyra Vale in her silver Lumina Veil GT" width="220" /> | **Hull / Shield:** `100` / `105` &nbsp; **Speed:** `37`<br/>**Pilot:** Lyra Vale. A pearl roadster with a clear teardrop canopy, a full-face pilot helmet, and twin rear nitro exhausts.<br/>**Ultimate: `PHANTOM OVERDRIVE`** sends holographic doubles into a singularity that detonates in an 18-unit radius; press `C` or tap `SKIP` to skip the cinematic without stopping the ability. |
+| **[LUMINA VEIL GT](https://aegis.cikinodapz.dev/?ship=lumina)**<br/>*Prism Drive Roadster* | <img src="public/assets/ship_lumina.png" alt="Lyra Vale in her silver Lumina Veil GT" width="220" /> | **Hull / Shield:** `100` / `105` &nbsp; **Speed:** `37`<br/>**Pilot:** Lyra Vale. A pearl roadster with a clear teardrop canopy, a full-face pilot helmet, and twin rear nitro exhausts.<br/>**Ultimate: `PHANTOM OVERDRIVE`** sends holographic doubles into a singularity that detonates in an 18-unit radius; press `C` or tap `SKIP` to skip the cinematic without stopping the ability. |
 
 ---
 
@@ -177,5 +177,5 @@ npx wrangler deploy
 ---
 
 <div align="center">
-  <sub>Built with Three.js, Web Audio API & Cloudflare Workers • <a href="https://aegis-starfigter.ext-ompe.workers.dev">Play AEGIS STARFIGHTER 3D Now 🚀</a></sub>
+  <sub>Built with Three.js, Web Audio API & Cloudflare Workers • <a href="https://aegis.cikinodapz.dev">Play AEGIS STARFIGHTER 3D Now 🚀</a></sub>
 </div>

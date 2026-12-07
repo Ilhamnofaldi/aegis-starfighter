@@ -6,8 +6,8 @@ description: Always-on project context, architecture, gotchas, and deployment gu
 
 ## 1. Project Identity & Live Infrastructure
 - **Game:** `AEGIS STARFIGHTER 3D` — Browser-based 3D deep-space tactical combat shooter (Desktop + Mobile Portrait).
-- **Live Game URL:** `https://aegis-starfigter.ext-ompe.workers.dev`
-- **Live Analytics Dashboard:** `https://aegis-starfigter.ext-ompe.workers.dev/stats`
+- **Live Game URL:** `https://aegis.cikinodapz.dev` (fallback workers.dev: `https://aegis-starfigter.ext-ompe.workers.dev`)
+- **Live Analytics Dashboard:** `https://aegis.cikinodapz.dev/stats`
 - **GitHub Repository:** `https://github.com/cikinodapz/aegis-starfighter` (note: Cloudflare Worker & D1 names retain `aegis-starfigter`)
 - **Cloudflare Worker Name:** `aegis-starfigter` (configured in `wrangler.jsonc`)
 - **Cloudflare D1 Database:** `aegis-starfigter-db` (ID: `876e1d9b-0dfd-4b12-b98a-d5ea8afae462`, binding: `env.DB`)
