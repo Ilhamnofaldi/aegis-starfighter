@@ -300,7 +300,7 @@ body {
 }
 
 .preview-ship-dock {
-  width: 364px;
+  width: 404px;
   padding: 14px;
   border-radius: 10px;
   background: var(--glass);
@@ -319,19 +319,21 @@ body {
 }
 
 .ship-pill-group {
-  display: flex;
-  gap: 6px;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
 }
 
 .ship-pill {
   flex: 1 1 auto;
-  padding: 8px 6px;
+  padding: 8px 4px;
   border-radius: 6px;
   border: 1px solid var(--border);
   background: rgba(12, 24, 48, 0.65);
   color: var(--muted);
   font-family: var(--font-display);
-  font-size: 0.64rem;
+  font-size: 0.6rem;
+  text-align: center;
   cursor: pointer;
   transition: 0.16s ease;
   white-space: nowrap;
@@ -563,6 +565,10 @@ body {
   object-position: center 64%;
 }
 
+.ship-art-aether {
+  object-position: center center;
+}
+
 .ship-thumb-locked {
   width: 72px;
   height: 54px;
@@ -774,6 +780,11 @@ body {
   justify-content: center;
   background: rgba(3, 8, 18, 0.72);
   backdrop-filter: blur(8px);
+  z-index: 50;
+}
+
+#screen-settings {
+  z-index: 60;
 }
 
 .modal-card {
@@ -874,6 +885,16 @@ body {
   flex-direction: column;
   justify-content: space-between;
   padding: 18px 24px;
+  pointer-events: none !important;
+  z-index: 10;
+}
+
+.hud-layer.hud-paused {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.hud-layer.hud-paused * {
   pointer-events: none !important;
 }
 
@@ -1641,10 +1662,14 @@ body {
     display: none;
   }
 
+  .ship-pill-group {
+    gap: 4px;
+  }
+
   .ship-pill {
-    min-height: 40px;
-    font-size: 0.62rem;
-    padding: 8px 4px;
+    min-height: 38px;
+    font-size: 0.53rem;
+    padding: 6px 2px;
     min-width: 0;
   }
 
@@ -1807,6 +1832,10 @@ body {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
+  }
+
+  .ship-roster .ship-card:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
   }
 
   .ship-card { min-width: 0; }

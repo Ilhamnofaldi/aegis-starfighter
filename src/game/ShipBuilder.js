@@ -1,9 +1,10 @@
 import * as THREE from 'three';
+import { buildAetherMesh } from './AetherMesh.js';
 import { buildLuminaMesh } from './LuminaMesh.js';
 import { buildSovereignMesh } from './SovereignMesh.js';
 import { buildValkyrieMesh } from './ValkyrieMesh.js';
 import { buildViperMesh } from './ViperMesh.js';
-export { buildSovereignMesh, buildValkyrieMesh, buildViperMesh };
+export { buildAetherMesh, buildSovereignMesh, buildValkyrieMesh, buildViperMesh };
 
 // Procedural sci-fi armor plating texture cache so every ship & boss has crisp panel lines, rivets, and metallic sheen
 const textureCache = new Map();
@@ -211,6 +212,7 @@ export function buildPlayerShipMesh(shipId) {
   if (shipId === 'viper') return buildViperMesh();
   if (shipId === 'sovereign') return buildSovereignMesh();
   if (shipId === 'lumina') return buildLuminaMesh();
+  if (shipId === 'aether') return buildAetherMesh();
   return buildValkyrieMesh();
 }
 

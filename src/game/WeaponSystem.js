@@ -253,7 +253,8 @@ export class WeaponSystem {
       this.phantomOverdrive = new PhantomOverdrive(this.phantomEffect, this.scene, this.sound, this.vfx, playerPos);
       return;
     }
-    this.sound.playUltimate();
+    if (this.ultType === 'arc_convergence') this.sound.playArcConvergence?.();
+    else this.sound.playUltimate();
     this.vfx.addShake(1.3);
     this.vfx.spawnShockwave(playerPos, this.shipDef.colors.ultColor, 15);
     this.shipUltVfx = new ShipUltVFX(
@@ -264,7 +265,18 @@ export class WeaponSystem {
       quality
     );
 
-    if (this.ultType === 'nova_barrage') {
+    if (this.ultType === 'arc_convergence') {
+      // 8 Cryo-Arc Homing Missiles fan out on the convergence ignition
+      for (let i = 0; i < 8; i++) {
+        const spread = ((i / 7) - 0.5) * 4.6;
+        this._spawnMissile(
+          new THREE.Vector3(playerPos.x + spread, 0, playerPos.z - 0.5),
+          spread * 6.2,
+          68,
+          enemies
+        );
+      }
+    } else if (this.ultType === 'nova_barrage') {
       for (let i = 0; i < 14; i++) {
         const spread = ((i / 13) - 0.5) * 4.0;
         this._spawnMissile(
@@ -424,7 +436,7 @@ export class WeaponSystem {
     this.sound.playExplosion(false);
   }
 
-  _fireChainTesla(playerPos, enemies, maxChains, damage) {
+  _fireChainTesla(playerPos, enemies, maxChains, damage, color = 0xc76bff) {
     const living = enemies.filter((e) => !e.dead && e.mesh.position.z > -40);
     if (living.length === 0) return [];
 
@@ -440,8 +452,8 @@ export class WeaponSystem {
 
     for (let step = 0; step < maxChains && current; step++) {
       visited.add(current.id);
-      this.vfx.spawnLightningArc(fromPos, current.mesh.position, 0xc76bff);
-      this.vfx.spawnHitSparks(current.mesh.position, 0xd99bff);
+      this.vfx.spawnLightningArc(fromPos, current.mesh.position, color);
+      this.vfx.spawnHitSparks(current.mesh.position, color === 0x00f4ff ? 0xa8ffff : 0xd99bff);
       hits.push({ enemy: current, damage: damage * (step === 0 ? 1.0 : 0.8), kind: 'tesla' });
 
       fromPos = current.mesh.position.clone();
@@ -491,12 +503,12 @@ export class WeaponSystem {
       if (this.fireTimer <= 0) {
         this.fireTimer = tier.fireInterval / fireRateMult;
         const streams = tier.streams;
-        const speed = this.shipDef.id === 'viper' ? 68 : 60;
+        const speed = this.shipDef.id === 'viper' || this.shipDef.id === 'aether' ? 70 : 60;
         const style = this.shipDef.weaponStyle.projectileShape;
         const mainColor = this.overdriveTimer > 0 ? 0xff62e8 : this.shipDef.colors.bulletColor;
 
         if (streams === 2) {
-          const offset = this.shipDef.id === 'viper' ? 1.48 : 0.76;
+          const offset = this.shipDef.id === 'aether' ? 1.14 : this.shipDef.id === 'viper' ? 1.48 : 0.76;
           this._spawnBullet(new THREE.Vector3(playerPos.x - offset, 0, playerPos.z - 1.6), -tier.spreadAngle * 14, -speed, baseDmg, mainColor, style);
           this._spawnBullet(new THREE.Vector3(playerPos.x + offset, 0, playerPos.z - 1.6), tier.spreadAngle * 14, -speed, baseDmg, mainColor, style);
         } else {
@@ -673,14 +685,49 @@ export class WeaponSystem {
         } else if (this.ultType === 'ion_tempest' && Math.random() < 0.35 && enemies.length > 0) {
           const zaps = this._fireChainTesla(playerPos, enemies, 3, baseDmg * 1.6);
           instantDamageEvents.push(...zaps);
+        } else if (this.ultType === 'arc_convergence') {
+          if (enemies.length > 0 && Math.random() < 0.65) {
+            const zaps = this._fireChainTesla(playerPos, enemies, 6, baseDmg * 1.9, 0x00f4ff);
+            instantDamageEvents.push(...zaps);
+          }
+          if (Math.random() < 0.38) {
+            for (const ox of [-1.14, 1.14]) {
+              this._spawnBullet(
+                new THREE.Vector3(playerPos.x + ox, 0, playerPos.z - 2.7),
+                ox * 4.2,
+                -98,
+                baseDmg * 2.2,
+                0x4df8ff,
+                'rail',
+                true
+              );
+            }
+          }
         }
+
+        const beamHalfWidth =
+          this.ultType === 'arc_convergence'
+            ? 6.8
+            : this.ultType === 'ion_tempest'
+              ? 8.5
+              : this.ultType === 'crimson_storm'
+                ? 6.2
+                : 4.4;
 
         for (const e of enemies) {
           if (e.dead) continue;
-          const beamHalfWidth =
-            this.ultType === 'ion_tempest' ? 8.5 : this.ultType === 'crimson_storm' ? 6.2 : 4.4;
           if (e.mesh.position.z < playerPos.z && Math.abs(e.mesh.position.x - playerPos.x) < beamHalfWidth + e.radius) {
             instantDamageEvents.push({ enemy: e, damage: baseDmg * 1.75, kind: 'ult' });
+          }
+          // Boss wing turrets burn too when they sit inside the beam corridor
+          if (!e.turrets?.length) continue;
+          for (const t of e.turrets) {
+            if (t.dead) continue;
+            const tx = t.worldPos ? t.worldPos.x : t.mesh.position.x;
+            const tz = t.worldPos ? t.worldPos.z : t.mesh.position.z;
+            if (tz < playerPos.z && Math.abs(tx - playerPos.x) < beamHalfWidth + t.radius) {
+              instantDamageEvents.push({ turret: t, damage: baseDmg * 1.75, kind: 'ult' });
+            }
           }
         }
       }

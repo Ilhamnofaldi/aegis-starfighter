@@ -689,6 +689,71 @@ export class SoundEngine {
     this.playExplosion(true);
   }
 
+  /**
+   * AETHER ARC-LANCE Ultimate: capacitor bank charge sweep, electric crackle,
+   * then the resonant cyan-beam discharge boom of the Tri-Beam Hyper-Rail Convergence.
+   */
+  playArcConvergence() {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const now = this.ctx.currentTime;
+
+    // Dual-oscillator rail capacitor charge sweep 180Hz -> 1650Hz
+    ['sawtooth', 'triangle'].forEach((type, layer) => {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(1400, now);
+      filter.frequency.exponentialRampToValueAtTime(7200, now + 0.46);
+      filter.Q.value = 3.4;
+      osc.type = type;
+      osc.frequency.setValueAtTime(180 + layer * 24, now);
+      osc.frequency.exponentialRampToValueAtTime(1650 + layer * 90, now + 0.46);
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(layer === 0 ? 0.10 : 0.062, now + 0.30);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.52);
+      osc.connect(filter);
+      filter.connect(g);
+      g.connect(this.sfxGain);
+      osc.start(now);
+      osc.stop(now + 0.54);
+    });
+
+    // High-voltage crackle band running alongside the charge
+    this._playNoiseBurst(0.34, 'bandpass', 2400, 4200, 0.11, null, 0.10);
+    this._playNoiseBurst(0.18, 'highpass', 3600, 6200, 0.075, null, 0.34);
+
+    // Resonant sub-bass + cyan beam discharge boom
+    const sub = this.ctx.createOscillator();
+    const subGain = this.ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(148, now + 0.44);
+    sub.frequency.exponentialRampToValueAtTime(38, now + 1.12);
+    subGain.gain.setValueAtTime(0.0001, now + 0.44);
+    subGain.gain.linearRampToValueAtTime(0.24, now + 0.47);
+    subGain.gain.exponentialRampToValueAtTime(0.001, now + 1.16);
+    sub.connect(subGain);
+    subGain.connect(this.sfxGain);
+    sub.start(now + 0.44);
+    sub.stop(now + 1.18);
+
+    const beam = this.ctx.createOscillator();
+    const beamGain = this.ctx.createGain();
+    beam.type = 'square';
+    beam.frequency.setValueAtTime(1240, now + 0.45);
+    beam.frequency.exponentialRampToValueAtTime(196, now + 0.86);
+    beamGain.gain.setValueAtTime(0.001, now + 0.45);
+    beamGain.gain.linearRampToValueAtTime(0.085, now + 0.47);
+    beamGain.gain.exponentialRampToValueAtTime(0.001, now + 0.92);
+    beam.connect(beamGain);
+    beamGain.connect(this.sfxGain);
+    beam.start(now + 0.45);
+    beam.stop(now + 0.94);
+
+    this._playNoiseBurst(0.62, 'bandpass', 5200, 780, 0.26, null, 0.45);
+    this.playTesla();
+  }
+
   playBossWarning() {
     if (!this.ctx || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;

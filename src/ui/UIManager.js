@@ -99,6 +99,7 @@ export class UIManager {
   }
 
   showScreen(name) {
+    this.screens.hud.classList.remove('hud-paused');
     Object.entries(this.screens).forEach(([key, el]) => {
       if (key === name) {
         el.classList.add('active');
@@ -358,6 +359,7 @@ export class UIManager {
   }
 
   setPauseVisible(visible) {
+    this.screens.hud.classList.toggle('hud-paused', !!visible);
     if (visible) {
       this.screens.pause.classList.add('active');
     } else {
@@ -541,6 +543,7 @@ export class UIManager {
 
   showResult(isVictory, result) {
     this.screens.result.classList.add('active');
+    this.screens.hud.classList.add('hud-paused');
     const isEndless = !!result.isEndless;
     const isFinalClear = isVictory && result.sectorId >= SECTORS.length;
 
