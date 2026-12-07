@@ -329,10 +329,20 @@ const STATS_DASHBOARD_HTML = `<!DOCTYPE html>
 </body>
 </html>`;
 
+const CANONICAL_HOST = 'aegis.cikinodapz.dev';
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const { pathname } = url;
+
+    // 0. Redirect legacy workers.dev traffic to canonical custom domain
+    if (
+      (request.method === 'GET' || request.method === 'HEAD') &&
+      url.hostname.endsWith('.workers.dev')
+    ) {
+      return Response.redirect(`https://${CANONICAL_HOST}${url.pathname}${url.search}`, 301);
+    }
 
     // 1. Live Standalone Analytics Dashboard
     if (pathname === '/stats' || pathname === '/stats/') {
