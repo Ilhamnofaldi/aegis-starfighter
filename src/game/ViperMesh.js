@@ -445,77 +445,6 @@ export function buildViperMesh() {
   const rotorGeometry = mergeGeometries(rotorParts);
   const intakeRotors = [];
 
-  const lanceSheathUniforms = { time: { value: 0 }, power: { value: 1.0 } };
-  const lanceSheathMat = new THREE.ShaderMaterial({
-    uniforms: lanceSheathUniforms,
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    side: THREE.DoubleSide,
-    toneMapped: false,
-    vertexShader: `
-      varying vec2 vUv;
-      varying vec3 vNormal, vEye;
-      void main() {
-        vUv = uv;
-        vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        vEye = normalize(-mv.xyz);
-        vNormal = normalize(normalMatrix * normal);
-        gl_Position = projectionMatrix * mv;
-      }
-    `,
-    fragmentShader: `
-      varying vec2 vUv;
-      varying vec3 vNormal, vEye;
-      uniform float time, power;
-      void main() {
-        float core = pow(abs(dot(vNormal, vEye)), 2.2);
-        float pulse = 0.5 + 0.5 * sin(vUv.y * 28.0 + time * 16.0);
-        float tipBoost = smoothstep(0.65, 1.0, vUv.y) * 0.28;
-        vec3 col = mix(vec3(0.0, 0.56, 1.0), vec3(0.58, 0.96, 1.0), core * (0.65 + 0.35 * pulse));
-        float alpha = (0.08 + 0.66 * core + 0.12 * pulse * core + tipBoost * core) * power;
-        gl_FragColor = vec4(col * alpha, alpha);
-        #include <colorspace_fragment>
-      }
-    `
-  });
-
-  const muzzleBurstGeo = mergeGeometries([
-    new THREE.PlaneGeometry(1.32, 1.32).rotateX(-Math.PI / 2),
-    new THREE.PlaneGeometry(1.38, 0.85)
-  ]);
-  const muzzleBurstMat = new THREE.ShaderMaterial({
-    uniforms: { time: { value: 0 }, power: { value: 1.0 } },
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    side: THREE.DoubleSide,
-    toneMapped: false,
-    vertexShader: `
-      varying vec2 vUv;
-      void main() {
-        vUv = uv;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-    fragmentShader: `
-      varying vec2 vUv;
-      uniform float time, power;
-      void main() {
-        vec2 p = vUv * 2.0 - 1.0;
-        float d = length(p);
-        float crossStar = exp(-abs(p.x) * 11.0) * exp(-abs(p.y) * 2.4) + exp(-abs(p.y) * 11.0) * exp(-abs(p.x) * 2.4);
-        float orb = exp(-d * d * 8.5);
-        float flicker = 0.88 + 0.12 * sin(time * 14.0);
-        vec3 col = mix(vec3(0.0, 0.84, 1.0), vec3(0.88, 1.0, 1.0), orb);
-        float a = (orb * 0.92 + crossStar * 0.62) * (1.0 - smoothstep(0.68, 1.0, d)) * flicker * power;
-        gl_FragColor = vec4(col * a, a);
-        #include <colorspace_fragment>
-      }
-    `
-  });
-  const tipFlares = [];
-
   for (const s of [-1, 1]) {
     // 3A. SLEEK NOSE CHINES + DARK RECESSED LOWER FLANK GILLS + CYAN EDGE LINES
     plate(lamps, cyan, piping([
@@ -630,8 +559,8 @@ export function buildViperMesh() {
     plate(lamps, cyan, new THREE.TorusGeometry(0.16, 0.022, 7, 18).translate(s * 3.14, 0.20, 2.31));
     plate(lamps, ice, ellipsoid(s * 3.14, 0.20, 2.27, 0.11, 0.11, 0.06, 10, 8));
 
-    // 3E. HERO FEATURE: TWIN PROTRUDING WING-MOUNTED GLOWING ELECTRIC-CYAN PLASMA LANCE CANNONS!
-    // Contoured armored underwing cannon nacelle & cylindrical barrel shroud
+    // 3E. TWIN WING-MOUNTED PHYSICAL ION LANCE PROJECTOR CANNONS (sleek hardware barrel, no frozen laser!)
+    // Contoured armored underwing cannon nacelle & cylindrical barrel housing
     plate(carapace, obsidian, loft([
       [-0.65, s * 2.26, 0.20, -0.04, 0.14, 0.14, 0.76],
       [-0.15, s * 2.26, 0.30, -0.05, 0.20, 0.20, 0.84],
@@ -639,36 +568,24 @@ export function buildViperMesh() {
       [0.98, s * 2.26, 0.20, -0.04, 0.14, 0.14, 0.90]
     ], 18));
     plate(steel, brightSteel, loft([
-      [-0.86, s * 2.26, 0.24, -0.05, 0.24, 0.24, 0.95],
-      [-0.48, s * 2.26, 0.28, -0.05, 0.28, 0.28, 0.96],
-      [-0.12, s * 2.26, 0.29, -0.05, 0.29, 0.29, 0.96]
+      [-1.18, s * 2.26, 0.18, -0.05, 0.18, 0.18, 0.92],
+      [-0.86, s * 2.26, 0.23, -0.05, 0.23, 0.23, 0.95],
+      [-0.48, s * 2.26, 0.27, -0.05, 0.27, 0.27, 0.96],
+      [-0.12, s * 2.26, 0.28, -0.05, 0.28, 0.28, 0.96]
     ], 20));
-    // Segmented dark cooling grooves & glowing cyan accelerator collar rings on muzzle barrel!
-    for (const cz of [-0.52, -0.72, -0.88]) {
-      plate(carbon, matteDark, new THREE.TorusGeometry(0.27, 0.026, 7, 20).translate(s * 2.26, -0.05, cz));
+    // Segmented dark cooling grooves & twin forward metallic rail-emitter jaws
+    for (const cz of [-0.52, -0.74, -0.96, -1.16]) {
+      const r = cz < -1.0 ? 0.20 : 0.26;
+      plate(carbon, matteDark, new THREE.TorusGeometry(r, 0.022, 7, 20).translate(s * 2.26, -0.05, cz));
     }
-    plate(lamps, cyan, new THREE.TorusGeometry(0.24, 0.030, 8, 22).translate(s * 2.26, -0.05, -0.90));
-    plate(lamps, ice, new THREE.TorusGeometry(0.16, 0.020, 8, 20).translate(s * 2.26, -0.05, -0.92));
-
-    // Inner blazing white-cyan plasma lance core + glowing muzzle tip ring
-    plate(lamps, ice, new THREE.CylinderGeometry(0.058, 0.105, 1.88, 14).rotateX(Math.PI / 2).translate(s * 2.26, -0.05, -1.86));
-    plate(lamps, cyan, new THREE.TorusGeometry(0.072, 0.018, 8, 16).translate(s * 2.26, -0.05, -2.79));
-    plate(lamps, ice, ellipsoid(s * 2.26, -0.05, -2.80, 0.06, 0.06, 0.04, 10, 8));
-
-    // Animated translucent GLSL glowing plasma lance sheath around the core!
-    const lanceSheath = component(
-      `${s < 0 ? 'Port' : 'Starboard'} plasma lance sheath`,
-      new THREE.CylinderGeometry(0.088, 0.165, 1.96, 16, 1, true).rotateX(Math.PI / 2),
-      lanceSheathMat
-    );
-    lanceSheath.position.set(s * 2.26, -0.05, -1.86);
-    lanceSheath.renderOrder = 2;
-
-    // Radiant starburst root flare at cannon muzzle collar (matches artwork!)
-    const rootFlare = component(`${s < 0 ? 'Port' : 'Starboard'} lance root flare`, muzzleBurstGeo, muzzleBurstMat);
-    rootFlare.position.set(s * 2.26, -0.05, -0.94);
-    rootFlare.renderOrder = 3;
-    tipFlares.push(rootFlare);
+    for (const rOff of [-0.14, 0.14]) {
+      plate(steel, darkSlate, new THREE.BoxGeometry(0.065, 0.13, 0.68).translate(s * 2.26 + rOff, -0.05, -1.24));
+      plate(lamps, cyan, new THREE.BoxGeometry(0.022, 0.04, 0.56).translate(s * 2.26 + rOff * 0.72, -0.05, -1.24));
+    }
+    // Dark recessed muzzle bore + glowing cyan ion emitter lens nestled cleanly inside the barrel mouth
+    plate(carbon, matteDark, ellipsoid(s * 2.26, -0.05, -1.22, 0.14, 0.14, 0.08, 12, 8));
+    plate(lamps, cyan, new THREE.TorusGeometry(0.14, 0.020, 8, 20).translate(s * 2.26, -0.05, -1.24));
+    plate(lamps, ice, ellipsoid(s * 2.26, -0.05, -1.25, 0.085, 0.085, 0.05, 10, 8));
 
     // 3F. SWEPT DORSAL STEALTH TAIL FINS + SHOULDER SLATTED VENTS + MAIN ENGINE NOZZLES
     // Dorsal shoulder louver housing behind wings (matches artwork!)
@@ -771,8 +688,6 @@ export function buildViperMesh() {
   engineLight.position.set(0, 0.45, 2.55);
   ship.add(engineLight);
 
-  ship.userData.tipFlares = tipFlares;
-
   // Smooth frame-coherent system updates (same architectural contract as LuminaMesh, SovereignMesh & ValkyrieMesh)
   let lastElapsed = 0;
   let rotorPhase = 0;
@@ -785,10 +700,6 @@ export function buildViperMesh() {
 
     afterburnerMat.uniforms.time.value = elapsed;
     afterburnerMat.uniforms.throttle.value = throttle;
-    lanceSheathUniforms.time.value = elapsed;
-    lanceSheathUniforms.power.value = ultActive ? 1.38 : 0.95 + 0.2 * throttle;
-    muzzleBurstMat.uniforms.time.value = elapsed;
-    muzzleBurstMat.uniforms.power.value = ultActive ? 1.45 : 1.0 + 0.18 * throttle;
 
     for (let i = 0; i < mainJets.length; i++) {
       const flicker = 0.96 + 0.04 * Math.sin(elapsed * 32 + i * 2.1);
