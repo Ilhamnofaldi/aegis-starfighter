@@ -888,9 +888,10 @@ export function buildAetherMesh() {
     // 13. Animated starburst muzzle flare plane pinned to the outer rail-cannon tip
     const flare = component(
       `${s < 0 ? 'Port' : 'Starboard'} rail-cannon muzzle flare`,
-      new THREE.PlaneGeometry(1.15, 1.15).translate(s * 1.44, -0.02, -3.56),
+      new THREE.PlaneGeometry(1.15, 1.15),
       muzzleFlareMat
     );
+    flare.position.set(s * 1.44, -0.02, -3.56);
     flare.renderOrder = 1;
     muzzleFlares.push(flare);
 
