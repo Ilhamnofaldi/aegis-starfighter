@@ -477,7 +477,10 @@ export class GameEngine {
     this.weapons.activateUltimate(this.playerPos, this.enemies.enemies, this.playerMesh, quality, this.reducedMotion.matches);
     const subtitle = isPhantom ? `${this.shipDef.pilot.toUpperCase()} // REACTOR ONLINE`
       : isReversal ? 'FRONTAL COUNTERFIRE FIELD ONLINE' : 'ULTIMATE UNLEASHED!';
-    this.callbacks.onBanner?.(ultimate.name, subtitle, isPhantom ? 'phantom' : 'ult');
+    const compactBossHud = isReversal && this.isPortrait && this.enemies.boss;
+    if (!compactBossHud) {
+      this.callbacks.onBanner?.(ultimate.name, subtitle, isPhantom ? 'phantom' : 'ult');
+    }
     this._emitHud(true);
     return true;
   }
@@ -643,7 +646,7 @@ export class GameEngine {
       this.camera.position.set(targetX - Math.sin(angle) * radius, targetY + 5.1, targetZ - Math.cos(angle) * radius);
       this.camera.lookAt(targetX, targetY, targetZ);
       this.camera.rotateX(this.isPortrait ? -.14 : -.045);
-      if (!this.isPortrait) this.camera.rotateY(Math.atan(.15 * this.camera.aspect));
+      this.camera.rotateY(Math.atan((this.isPortrait ? -.066 : .15) * this.camera.aspect));
     } else if (this.shipDef.id === 'lumina') {
       // Keep Lyra and the near induction rim in view instead of following the exhaust.
       const angle = 0.76 + Math.sin(this.elapsed * 0.32) * 0.14;
