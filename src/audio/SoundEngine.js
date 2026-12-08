@@ -666,6 +666,30 @@ export class SoundEngine {
     }
   }
 
+  playVectorReversal(reflecting = false) {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const now = this.ctx.currentTime;
+    const voices = reflecting
+      ? [[730, 360, .11, .068], [480, 1240, .14, .055]]
+      : [[58, 140, .46, .14], [298, 565, .38, .11], [920, 420, .43, .072]];
+
+    for (const [from, to, duration, volume] of voices) {
+      const oscillator = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      oscillator.type = reflecting ? 'sine' : 'triangle';
+      oscillator.frequency.setValueAtTime(from, now);
+      oscillator.frequency.exponentialRampToValueAtTime(to, now + duration);
+      gain.gain.setValueAtTime(.001, now);
+      gain.gain.exponentialRampToValueAtTime(volume, now + .018);
+      gain.gain.exponentialRampToValueAtTime(.001, now + duration);
+      oscillator.connect(gain);
+      gain.connect(this.sfxGain);
+      oscillator.start(now);
+      oscillator.stop(now + duration);
+    }
+    if (!reflecting) this._playNoiseBurst(.33, 'bandpass', 2100, 660, .14);
+  }
+
   playUltimate() {
     if (!this.ctx || this.ctx.state !== 'running') return;
     const now = this.ctx.currentTime;

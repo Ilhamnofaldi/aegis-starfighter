@@ -4,6 +4,7 @@ import { buildWingDroneMesh } from './ShipBuilder.js';
 import { PhantomOverdrive } from './PhantomOverdrive.js';
 import { PhantomVFX } from './PhantomVFX.js';
 import { ShipUltVFX } from './ShipUltVFX.js';
+import { RETURN_COLOR, VECTOR_REVERSAL, VectorReversal, vectorInterceptTime } from './VectorReversal.js';
 
 export class WeaponSystem {
   constructor(scene, sound, vfx) {
@@ -36,6 +37,9 @@ export class WeaponSystem {
     this.ultTimer = 0;
     this.ultTickTimer = 0;
     this.ultType = 'nova_barrage';
+    this.vectorReversal = null;
+
+    this.reversalGeo = new THREE.OctahedronGeometry(1).scale(.31, .24, 1.1);
 
     // Shared projectile geometries
     this.boltGeo = new THREE.CapsuleGeometry(0.11, 0.85, 4, 8);
@@ -238,7 +242,11 @@ export class WeaponSystem {
     }
   }
 
-  activateUltimate(playerPos, enemies, playerMesh, quality = 'high') {
+  get beamUltimateActive() {
+    return this.ultActive && !this.phantomOverdrive && !this.vectorReversal;
+  }
+
+  activateUltimate(playerPos, enemies, playerMesh, quality = 'high', reducedMotion = false) {
     if (this.ultActive) return;
     this.clearUltBeams();
     this.ultActive = true;
@@ -251,6 +259,12 @@ export class WeaponSystem {
         this.phantomEffect = new PhantomVFX(playerMesh, quality, mobile);
       }
       this.phantomOverdrive = new PhantomOverdrive(this.phantomEffect, this.scene, this.sound, this.vfx, playerPos);
+      return;
+    }
+    if (this.ultType === VECTOR_REVERSAL.type) {
+      this.vectorReversal = new VectorReversal(this.scene, playerPos, quality, reducedMotion);
+      this.sound.playVectorReversal?.();
+      if (!reducedMotion) this.vfx.addShake(.26);
       return;
     }
     if (this.ultType === 'arc_convergence') this.sound.playArcConvergence?.();
@@ -299,6 +313,34 @@ export class WeaponSystem {
     }
   }
 
+  reflectEnemyFire(dt, playerPos, enemies, damageMult, reducedMotion) {
+    const field = this.vectorReversal;
+    if (!field) return 0;
+
+    let shield = 0;
+    for (let i = enemies.enemyBullets.length - 1; i >= 0; i--) {
+      const incoming = enemies.enemyBullets[i];
+      const hitTime = vectorInterceptTime(incoming, playerPos, dt);
+      if (hitTime === null) continue;
+
+      const capture = incoming.mesh.position.clone();
+      capture.x -= incoming.vx * dt * (1 - hitTime);
+      capture.y = .04;
+      capture.z -= incoming.vz * dt * (1 - hitTime);
+      const speed = 56;
+      const scale = speed / (Math.hypot(incoming.vx, incoming.vz) || 1);
+      const damage = Math.min(145, incoming.damage * 4.4) * damageMult;
+      const reflected = this._spawnBullet(capture, -incoming.vx * scale, -incoming.vz * scale, damage, RETURN_COLOR, 'reversal');
+      reflected.speed = speed;
+      enemies.removeBulletAt(i);
+      shield += field.capture(capture.x, capture.z, playerPos, this.sound, this.vfx, !reducedMotion);
+    }
+
+    if (field.update(dt, playerPos)) this.ultTimer = VECTOR_REVERSAL.duration - field.age;
+    else this.clearVectorReversal();
+    return shield;
+  }
+
   _syncDrones(playerPos, elapsed) {
     const needed = this.currentTier.droneCount || 0;
     while (this.drones.length < needed) {
@@ -321,25 +363,28 @@ export class WeaponSystem {
   }
 
   _spawnBullet(pos, vx, vz, damage, color, style = 'bolt', piercing = false) {
-    const geo = style === 'rail' ? this.railGeo : style === 'lance' ? this.lanceGeo : this.boltGeo;
+    const geo = style === 'reversal' ? this.reversalGeo : style === 'rail' ? this.railGeo
+      : style === 'lance' ? this.lanceGeo : this.boltGeo;
     const mat = new THREE.MeshBasicMaterial({ color });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.copy(pos);
     mesh.rotation.y = Math.atan2(-vx, -vz);
     this.scene.add(mesh);
 
-    this.bullets.push({
+    const bullet = {
       mesh,
       vx,
       vz,
       damage,
-      radius: style === 'rail' ? 0.82 : 0.5,
+      radius: style === 'rail' || style === 'reversal' ? 0.82 : 0.5,
       piercing,
       hitIds: new Set(),
-      kind: style === 'rail' ? 'rail' : 'bolt',
+      kind: style === 'rail' || style === 'reversal' ? style : 'bolt',
       splashRadius: 0,
       life: 2.2
-    });
+    };
+    this.bullets.push(bullet);
+    return bullet;
   }
 
   _spawnMissile(pos, vx, damage, enemies) {
@@ -498,7 +543,7 @@ export class WeaponSystem {
 
     const instantDamageEvents = [];
 
-    if (isFiring || (this.ultActive && !this.phantomOverdrive)) {
+    if (isFiring || this.beamUltimateActive) {
       // 1. Primary Plasma / Ion Blasters
       if (this.fireTimer <= 0) {
         this.fireTimer = tier.fireInterval / fireRateMult;
@@ -508,9 +553,11 @@ export class WeaponSystem {
         const mainColor = this.overdriveTimer > 0 ? 0xff62e8 : this.shipDef.colors.bulletColor;
 
         if (streams === 2) {
-          const offset = this.shipDef.id === 'aether' ? 1.14 : this.shipDef.id === 'viper' ? 1.48 : 0.76;
-          this._spawnBullet(new THREE.Vector3(playerPos.x - offset, 0, playerPos.z - 1.6), -tier.spreadAngle * 14, -speed, baseDmg, mainColor, style);
-          this._spawnBullet(new THREE.Vector3(playerPos.x + offset, 0, playerPos.z - 1.6), tier.spreadAngle * 14, -speed, baseDmg, mainColor, style);
+          const muzzle = this.shipDef.weaponStyle.muzzle;
+          const offset = muzzle?.x ?? (this.shipDef.id === 'aether' ? 1.14 : this.shipDef.id === 'viper' ? 1.48 : 0.76);
+          const muzzleZ = playerPos.z + (muzzle?.z ?? -1.6);
+          this._spawnBullet(new THREE.Vector3(playerPos.x - offset, muzzle?.y ?? 0, muzzleZ), -tier.spreadAngle * 14, -speed, baseDmg, mainColor, style);
+          this._spawnBullet(new THREE.Vector3(playerPos.x + offset, muzzle?.y ?? 0, muzzleZ), tier.spreadAngle * 14, -speed, baseDmg, mainColor, style);
         } else {
           for (let i = 0; i < streams; i++) {
             const norm = streams === 1 ? 0 : (i / (streams - 1)) * 2 - 1;
@@ -650,7 +697,7 @@ export class WeaponSystem {
       this.ultTimer = Math.max(0, this.ultTimer - dt);
       this.phantomOverdrive.update(dt, playerPos, enemies, baseDmg, instantDamageEvents);
       if (this.ultTimer < 1e-8) this.clearPhantom();
-    } else if (this.ultActive) {
+    } else if (this.beamUltimateActive) {
       this.ultTimer -= dt;
       this.ultTickTimer -= dt;
 
@@ -748,7 +795,7 @@ export class WeaponSystem {
         continue;
       }
 
-      if (b.kind === 'missile') {
+      if (b.kind === 'missile' || b.kind === 'reversal') {
         if (!b.target || b.target.dead) {
           let best = null;
           let bestDist = Infinity;
@@ -768,8 +815,9 @@ export class WeaponSystem {
           const len = Math.hypot(dx, dz) || 1;
           const desiredVx = (dx / len) * b.speed;
           const desiredVz = (dz / len) * b.speed;
-          b.vx += (desiredVx - b.vx) * Math.min(1, dt * 7.2);
-          b.vz += (desiredVz - b.vz) * Math.min(1, dt * 7.2);
+          const steer = Math.min(1, dt * (b.kind === 'reversal' ? 13 : 7.2));
+          b.vx += (desiredVx - b.vx) * steer;
+          b.vz += (desiredVz - b.vz) * steer;
           b.mesh.rotation.y = Math.atan2(-b.vx, -b.vz);
         }
       } else if (b.kind === 'cluster_bomb') {
@@ -843,8 +891,17 @@ export class WeaponSystem {
     this.phantomEffect = null;
   }
 
+  clearVectorReversal() {
+    if (!this.vectorReversal) return;
+    this.vectorReversal.dispose();
+    this.vectorReversal = null;
+    this.ultTimer = 0;
+    this.ultActive = false;
+  }
+
   clearUltBeams() {
     this.clearPhantom();
+    this.clearVectorReversal();
     this.shipUltVfx?.dispose();
     this.shipUltVfx = null;
     for (const b of this.ultBeams) {

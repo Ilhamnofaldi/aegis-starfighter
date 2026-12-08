@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { buildAetherMesh } from './AetherMesh.js';
 import { buildLuminaMesh } from './LuminaMesh.js';
+import { buildNoctisMesh } from './NoctisMesh.js';
 import { buildSovereignMesh } from './SovereignMesh.js';
 import { buildValkyrieMesh } from './ValkyrieMesh.js';
 import { buildViperMesh } from './ViperMesh.js';
@@ -213,6 +214,7 @@ export function buildPlayerShipMesh(shipId) {
   if (shipId === 'sovereign') return buildSovereignMesh();
   if (shipId === 'lumina') return buildLuminaMesh();
   if (shipId === 'aether') return buildAetherMesh();
+  if (shipId === 'noctis') return buildNoctisMesh();
   return buildValkyrieMesh();
 }
 

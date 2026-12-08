@@ -29,7 +29,7 @@
 
 - **Pure Procedural 3D Space Combat (Three.js)** — Custom multi-part 3D starfighters, metallic brushed-armor bump textures, volumetric dual-layer thruster plumes, parallax starfields, drifting nebulae, 3D asteroids, shockwaves, and jagged 3D Tesla chain-lightning arcs.
 - **Simple Controls, Deep Action** — Smooth 4-way movement with dynamic 3D banking/roll, rapid fire, and screen-clearing ship-specific **Ultimates**. Full **Desktop (Keyboard/Mouse)** and **Mobile Touch** support with finger-offset steering and portrait-adaptive 3D FOV.
-- **4 Unlocked Playable Starfighters** — Switch live on the 3D Title Preview or inspect them in the interactive 360° Hangar turntable.
+- **6 Unlocked Playable Starfighters** — Switch live on the 3D Title Preview or inspect them in the interactive 360° Hangar turntable.
 - **8-Tier Diverse Weapon Evolution (`MK-I` → `MK-VIII OMEGA`)** — Evolve far beyond extra bullets: unlock **AoE Homing Missiles**, **Piercing Hyper-Railguns**, **Chain-Lightning Tesla Arcs**, **Nova Cluster Shrapnel Bombs**, and **Autonomous Combat Wing-Drones**.
 - **10 Escalating Deep-Space Sectors & Multi-Phase Bosses** — 9 enemy archetypes and 10 Sector Bosses featuring 5 distinct 3D dreadnought architectures and **Phase 2 Enraged** transformations below 50% HP.
 - **Zero-Asset Procedural Web Audio Synth** — Dynamic compressor-mastered arcade SFX (combo-climbing kill chimes, layered lasers, missile jet-whoosh, railgun snap, crackling Tesla arcs, 3-stage boss detonations) + adaptive synthwave BGM (Menu / Combat / Boss).
@@ -37,7 +37,7 @@
 
 ---
 
-## 🛸 Playable Starfighters (4 Unlocked)
+## 🛸 Playable Starfighters (6 Unlocked)
 
 | Starfighter | Concept Art | Specs & Ultimate |
 | :---: | :---: | :--- |
@@ -47,6 +47,8 @@
 | **[LUMINA VEIL GT](https://aegis.cikinodapz.dev/?ship=lumina)**<br/>*Prism Drive Roadster* | <img src="public/assets/ship_lumina.png" alt="Lyra Vale in her silver Lumina Veil GT" width="220" /> | **Hull / Shield:** `100` / `105` &nbsp; **Speed:** `37`<br/>**Pilot:** Lyra Vale. A pearl roadster with a clear teardrop canopy, a full-face pilot helmet, and twin rear nitro exhausts.<br/>**Ultimate: `PHANTOM OVERDRIVE`** sends holographic doubles into a singularity that detonates in an 18-unit radius; press `C` or tap `SKIP` to skip the cinematic without stopping the ability. |
 
 ---
+| **AETHER ARC-LANCE**<br/>*Twin-Prong Arc-Rail Interceptor* | <img src="public/assets/ship_aether.jpg" alt="Cobalt Aether Arc-Lance" width="220" /> | **Hull / Shield:** `125` / `100` &nbsp; **Speed:** `34`<br/>**Ultimate: `SYNAPSE RAIL CONVERGENCE`** channels three rail beams, branching lightning, and cryo-arc missiles. |
+| **NOCTIS VEGA**<br/>*Vector Defense Interceptor* | <img src="public/assets/ship_noctis.jpg" alt="Noctis Vega concept art with graphite armor, blade wings, and icy blue exhaust" width="220" /> | **Hull / Shield:** `115` / `110` &nbsp; **Speed:** `36`<br/>**Ultimate: `VECTOR REVERSAL`** restores 20 shield and follows the pilot for 5.2 seconds. The frontal field turns incoming shots into seeking counterbolts and recovers up to 24 extra shield. |
 
 ## 📸 Visual Preview
 
