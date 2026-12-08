@@ -1,4 +1,5 @@
 import { PHANTOM_DURATION, PHANTOM_COOLDOWN } from '../game/PhantomOverdrive.js';
+import { VECTOR_REVERSAL } from '../game/VectorReversal.js';
 
 export const SHIPS = [
   {
@@ -226,6 +227,43 @@ export const SHIPS = [
       description: 'Overcharges the twin prong arc-reactor into a Tri-Beam Hyper-Rail Convergence, chains 6-target cyan synaptic lightning, fires piercing rail slugs & launches 8 cryo-arc missiles.',
       duration: 5.4,
       type: 'arc_convergence'
+    }
+  },
+  {
+    id: 'noctis',
+    name: 'NOCTIS VEGA',
+    codename: 'NOCTIS',
+    class: 'Vector Defense Interceptor',
+    unlocked: true,
+    image: './assets/ship_noctis.jpg',
+    tagline: 'A low-slung carbon interceptor with swept blade wings, four cryo jets, and a forward counterfire field.',
+    stats: {
+      hp: 115,
+      shield: 110,
+      speed: 36,
+      damage: 1.06,
+      fireRate: 1.16,
+      ultChargeRate: 1.12
+    },
+    statBars: { firepower: 88, armor: 76, speed: 98, ultimate: 98 },
+    colors: {
+      accentGlow: 0x64dfff,
+      bulletColor: 0xa4edff,
+      heavyColor: 0xff805e,
+      ultColor: 0x58e8ff
+    },
+    weaponStyle: {
+      primaryName: 'Twin Cryo Pulse Cannons',
+      specialName: 'Vector Gate Array',
+      projectileShape: 'lance',
+      muzzle: { x: 1.19, y: .018, z: -2.88 }
+    },
+    ultimate: {
+      name: 'VECTOR REVERSAL',
+      shortName: 'VECTOR REVERSAL',
+      description: 'Restores 20 shield and opens a steerable frontal field for 5.2 seconds. Each intercepted shot becomes a seeking counterbolt and restores 2 more shield, up to 24 extra. Watch your flanks.',
+      duration: VECTOR_REVERSAL.duration,
+      type: VECTOR_REVERSAL.type
     }
   }
 ];

@@ -154,7 +154,8 @@ test('existing Ultimates still activate through their original beam paths', () =
     weapons.activateUltimate(new Vector3(), []);
     assert(weapons.ultActive);
     assert.equal(weapons.ultTimer, def.ultimate.duration);
-    assert(weapons.ultBeams.length > 0);
+    assert(weapons.beamUltimateActive);
+    assert(weapons.shipUltVfx.root.children.length > 0);
     assert.equal(weapons.phantomOverdrive, null);
   }
   assert.equal(cues, 3);

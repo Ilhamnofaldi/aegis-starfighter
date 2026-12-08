@@ -5,6 +5,7 @@ import { getSectorById, SECTORS, ENDLESS_THEME, generateEndlessWave, getEndlessB
 import { buildPlayerShipMesh, buildPickupMesh } from './ShipBuilder.js';
 import { VFXManager } from './VFXManager.js';
 import { WeaponSystem } from './WeaponSystem.js';
+import { RETURN_COLOR, VECTOR_REVERSAL } from './VectorReversal.js';
 import { EnemyManager } from './EnemyManager.js';
 import { InputManager } from './InputManager.js';
 
@@ -273,7 +274,10 @@ export class GameEngine {
     }
     this.shipDef = getShipById(shipId);
     this.playerMesh = buildPlayerShipMesh(this.shipDef.id);
-    if (this.mode === 'hangar' && (shipId === 'lumina' || shipId === 'aether')) this.hangarOrbitAngle = 0.62;
+    if (this.mode === 'hangar') {
+      if (shipId === 'noctis') this.hangarOrbitAngle = Math.PI - .65;
+      else if (shipId === 'lumina' || shipId === 'aether') this.hangarOrbitAngle = .62;
+    }
     this.playerMesh.position.copy(this.playerPos);
     this.scene.add(this.playerMesh);
 
@@ -457,19 +461,26 @@ export class GameEngine {
     if (this.ultCharge < 100 || this.weapons.ultActive || this.ultCooldown > 0) return false;
     const { ultimate } = this.shipDef;
     const isPhantom = ultimate.type === 'phantom_overdrive';
-    if (isPhantom && this.victoryDelayTimer > 0) return false;
+    const isReversal = ultimate.type === VECTOR_REVERSAL.type;
+    if ((isPhantom || isReversal) && this.victoryDelayTimer > 0) return false;
     this.ultCharge = 0;
     this.ultCooldown = ultimate.cooldown || 0;
     this.cinematicCamera.reset();
-    if (!isPhantom) {
+    if (isReversal) {
+      this.shield = Math.min(this.maxShield, this.shield + VECTOR_REVERSAL.activationShield);
+    } else if (!isPhantom) {
       this.invulnTimer = Math.max(this.invulnTimer, ultimate.duration);
       this.enemies.clearEnemyBullets();
     }
     const graphics = this.settings?.graphics || 'high';
     const quality = this.isPortrait && graphics === 'high' ? 'medium' : graphics;
-    this.weapons.activateUltimate(this.playerPos, this.enemies.enemies, this.playerMesh, quality);
-    this.callbacks.onBanner?.(ultimate.name,
-      isPhantom ? `${this.shipDef.pilot.toUpperCase()} // REACTOR ONLINE` : 'ULTIMATE UNLEASHED!', isPhantom ? 'phantom' : 'ult');
+    this.weapons.activateUltimate(this.playerPos, this.enemies.enemies, this.playerMesh, quality, this.reducedMotion.matches);
+    const subtitle = isPhantom ? `${this.shipDef.pilot.toUpperCase()} // REACTOR ONLINE`
+      : isReversal ? 'FRONTAL COUNTERFIRE FIELD ONLINE' : 'ULTIMATE UNLEASHED!';
+    const compactBossHud = isReversal && this.isPortrait && this.enemies.boss;
+    if (!compactBossHud) {
+      this.callbacks.onBanner?.(ultimate.name, subtitle, isPhantom ? 'phantom' : 'ult');
+    }
     this._emitHud(true);
     return true;
   }
@@ -628,7 +639,15 @@ export class GameEngine {
     this._animateThrusters(1.25, dt);
 
     // Heroic angled 3/4 preview camera — centered nicely in the open space window on portrait phones!
-    if (this.shipDef.id === 'lumina') {
+    if (this.shipDef.id === 'noctis') {
+      // Keep the nose, smoked canopy and swept outboard blades in the same shot.
+      const angle = .64 + Math.sin(this.elapsed * .32) * .12;
+      const radius = this.isPortrait ? Math.max(12.0, 6.4 / this.camera.aspect) : 12.6;
+      this.camera.position.set(targetX - Math.sin(angle) * radius, targetY + 5.1, targetZ - Math.cos(angle) * radius);
+      this.camera.lookAt(targetX, targetY, targetZ);
+      this.camera.rotateX(this.isPortrait ? -.14 : -.045);
+      this.camera.rotateY(Math.atan((this.isPortrait ? -.066 : .15) * this.camera.aspect));
+    } else if (this.shipDef.id === 'lumina') {
       // Keep Lyra and the near induction rim in view instead of following the exhaust.
       const angle = 0.76 + Math.sin(this.elapsed * 0.32) * 0.14;
       const radius = this.isPortrait ? Math.max(8.4, 4.5 / this.camera.aspect) : 9.1;
@@ -655,10 +674,11 @@ export class GameEngine {
     this.previewFireTimer -= dt;
     if (this.previewFireTimer <= 0) {
       this.previewFireTimer = 2.1 + Math.random() * 1.5;
-      const offset = this.shipDef.id === 'aether' ? 1.14 : this.shipDef.id === 'viper' ? 1.25 : 0.72;
+      const muzzle = this.shipDef.weaponStyle.muzzle;
+      const offset = muzzle?.x ?? (this.shipDef.id === 'aether' ? 1.14 : this.shipDef.id === 'viper' ? 1.25 : 0.72);
       [-offset, offset].forEach((ox) => {
         this.weapons._spawnBullet(
-          new THREE.Vector3(this.playerPos.x + ox, this.playerPos.y, this.playerPos.z - 2.0),
+          new THREE.Vector3(this.playerPos.x + ox, this.playerPos.y + (muzzle?.y ?? 0), this.playerPos.z + (muzzle?.z ?? -2.0)),
           0,
           -62,
           0,
@@ -682,7 +702,8 @@ export class GameEngine {
     // Frame the turntable itself, not the full canvas behind the side panels.
     const tanFov = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
     const aspect = (this.hangarViewWidth || window.innerWidth) / window.innerHeight;
-    const halfSpan = this.shipDef.id === 'lumina' ? 4.45 : this.shipDef.id === 'aether' ? 4.05 : 3.85;
+    const halfSpan = this.shipDef.id === 'noctis' ? (this.isPortrait ? 5.32 : 4.45)
+      : this.shipDef.id === 'lumina' ? 4.45 : this.shipDef.id === 'aether' ? 4.05 : 3.85;
     const distance = Math.max(8.2, halfSpan / (aspect * tanFov));
     this.camera.position.set(0, distance * 0.38, distance);
     this.camera.lookAt(0, 0.1, 0);
@@ -690,7 +711,7 @@ export class GameEngine {
   }
 
   _updatePlaying(dt) {
-    const warp = this.weapons.ultActive ? 1.85 : 1.0;
+    const warp = this.weapons.ultActive && !this.weapons.vectorReversal ? 1.85 : 1.0;
     this.vfx.update(dt, warp);
 
     // 1. Player Movement (WASD / Arrow keys + optional Touch/Mouse follow)
@@ -799,7 +820,7 @@ export class GameEngine {
     this._animateThrusters(this.weapons.ultActive && !this.weapons.phantomOverdrive ? 1.9 : boostFlame, dt);
     this._updateCombatCamera(dt);
 
-    if (this.weapons.ultActive && !this.weapons.phantomOverdrive && this.enemies.enemyBullets.length > 0) {
+    if (this.weapons.beamUltimateActive && this.enemies.enemyBullets.length > 0) {
       // Vaporize incoming bullets near the ultimate beams
       for (let i = this.enemies.enemyBullets.length - 1; i >= 0; i--) {
         const eb = this.enemies.enemyBullets[i];
@@ -820,6 +841,11 @@ export class GameEngine {
 
     // 5. Enemies Update
     this.enemies.update(dt, this.playerPos, this.currentDifficulty);
+    if (this.weapons.vectorReversal) {
+      const restored = this.weapons.reflectEnemyFire(dt, this.playerPos, this.enemies,
+        this.permanentDamageMult, this.reducedMotion.matches);
+      this.shield = Math.min(this.maxShield, this.shield + restored);
+    }
 
     // 6. Collisions
     this._handleCollisions();
@@ -1232,9 +1258,9 @@ export class GameEngine {
               ? 0xffaa2b
               : b.kind === 'cluster_bomb'
                 ? 0xff3b6e
-                : b.kind === 'rail'
-                  ? 0xfff275
-                  : 0x55eeff;
+                : b.kind === 'reversal'
+                  ? RETURN_COLOR
+                  : b.kind === 'rail' ? 0xfff275 : 0x55eeff;
 
           this.vfx.spawnHitSparks(impactPos, sparkCol);
           this.sound.playHit(this.combo);
@@ -1333,7 +1359,7 @@ export class GameEngine {
   }
 
   _damagePlayer(amount) {
-    if (this.invulnTimer > 0 || (this.weapons.ultActive && !this.weapons.phantomOverdrive) || this.victoryDelayTimer > 0) return;
+    if (this.invulnTimer > 0 || this.weapons.beamUltimateActive || this.victoryDelayTimer > 0) return;
 
     this.invulnTimer = 0.55;
     this.shieldRegenDelay = 3.5;
@@ -1457,6 +1483,7 @@ export class GameEngine {
   _completeSector() {
     this.mode = 'victory';
     this.weapons.clearPhantom();
+    this.weapons.clearVectorReversal();
     this._updateCombatCamera(0, true);
     this.sound.playPickup(true);
     this.sound.setBGMMode('menu');
@@ -1476,6 +1503,7 @@ export class GameEngine {
   _triggerGameOver() {
     this.mode = 'gameover';
     this.weapons.clearPhantom();
+    this.weapons.clearVectorReversal();
     this._updateCombatCamera(0, true);
     this.vfx.spawnExplosion(this.playerPos, 0x00e5ff, 2.4);
     this.sound.playExplosion(true);
@@ -1515,7 +1543,9 @@ export class GameEngine {
       ultActive: this.weapons.ultActive,
       ultCooldown: this.ultCooldown,
       ultCooldownTotal: this.shipDef.ultimate.cooldown,
-      ultCallout: phantom?.callout,
+      ultCallout: this.weapons.vectorReversal
+        ? `${this.weapons.ultTimer.toFixed(1)}s / ${this.weapons.vectorReversal.reflectedShots} RETURNED`
+        : phantom?.callout,
       ultCameraSkippable: Boolean(phantom && !this.reducedMotion.matches && this.cinematicCamera.skipStart === null),
       cameraMode: this.cameraMode,
       ultName: this.shipDef.ultimate.shortName,
